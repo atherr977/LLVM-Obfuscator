@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { Check, Copy, ExternalLink, Heart, Loader2, X } from "lucide-react";
 import { api } from "@/lib/api";
-import type { PublicSupporter } from "@/lib/types";
 
 export const UPI_CONFIG = {
   upiId: "atherr977-1@okicici",
@@ -15,7 +14,7 @@ export const UPI_CONFIG = {
 const TIERS = [
   { amount: 1, title: "Token of Love", badge: null },
   { amount: 35, title: "One Cup of Noon Chai", badge: "Most Popular" },
-  { amount: 50, title: "Extra Strong Noon Chai", badge: null },
+  { amount: 50, title: "Noon Chai + Girdé", badge: null },
 ] as const;
 
 function buildUpiDeepLink(amount: number): string {
@@ -41,22 +40,11 @@ export function NoonChaiWidget({ compact = false }: { compact?: boolean }) {
   const [submitMessage, setSubmitMessage] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  const [supporters, setSupporters] = useState<PublicSupporter[]>([]);
-  const [loadingSupporters, setLoadingSupporters] = useState(true);
-
   const upiLink = useMemo(() => buildUpiDeepLink(selectedAmount), [selectedAmount]);
 
   useEffect(() => {
     setAmountPaid(String(selectedAmount));
   }, [selectedAmount]);
-
-  useEffect(() => {
-    api
-      .supporters()
-      .then((list) => setSupporters(list))
-      .catch(() => setSupporters([]))
-      .finally(() => setLoadingSupporters(false));
-  }, []);
 
   const handleCopyUpi = async () => {
     try {
@@ -219,7 +207,7 @@ export function NoonChaiWidget({ compact = false }: { compact?: boolean }) {
             <div>
               <h3 className="text-sm font-semibold text-zinc-100">I&apos;ve Paid – Add Me to Supporters</h3>
               <p className="mt-0.5 text-[11px] text-zinc-500">
-                Submissions are stored as <span className="font-mono text-amber-400">pending</span> and shown publicly only after manual UPI verification.
+                Submissions are stored as <span className="font-mono text-amber-400">pending</span> and verified manually against UPI records.
               </p>
             </div>
 
@@ -298,42 +286,6 @@ export function NoonChaiWidget({ compact = false }: { compact?: boolean }) {
             {submitting ? "Submitting…" : "I've Paid – Add Me to Supporters"}
           </button>
         </form>
-      </div>
-
-      {/* Verified Supporters List */}
-      <div className="space-y-2.5 border-t border-border pt-4">
-        <div className="flex items-center justify-between">
-          <h3 className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
-            Verified supporters
-          </h3>
-          {!loadingSupporters && (
-            <span className="font-mono text-[11px] text-zinc-500">
-              {supporters.length} verified
-            </span>
-          )}
-        </div>
-
-        {loadingSupporters ? (
-          <p className="text-xs text-zinc-500">Loading supporters…</p>
-        ) : supporters.length === 0 ? (
-          <p className="rounded-md border border-border/70 bg-canvas px-3.5 py-2.5 text-xs text-zinc-500">
-            No verified supporters yet — be the first to buy a Noon Chai cup ☕
-          </p>
-        ) : (
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {supporters.map((s) => (
-              <div key={s.id} className="rounded-md border border-border bg-canvas px-3.5 py-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="truncate text-xs font-semibold text-zinc-100">{s.name}</span>
-                  <span className="shrink-0 font-mono text-xs font-semibold text-amber-400">
-                    ₹{s.amount}
-                  </span>
-                </div>
-                {s.note && <p className="mt-1 line-clamp-2 text-[11px] text-zinc-400">{s.note}</p>}
-              </div>
-            ))}
-          </div>
-        )}
       </div>
 
       {/* Toast confirmation */}
