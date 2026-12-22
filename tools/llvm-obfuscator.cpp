@@ -315,6 +315,7 @@ namespace CLI {
         }
         
     private:
+        #ifdef _WIN32
         int showWindows() {
             while (true) {
                 system("cls");
@@ -346,6 +347,7 @@ namespace CLI {
                 }
             }
         }
+        #endif
         
         int showUnix() {
             // Simplified Unix implementation without termios for better compatibility

@@ -307,8 +307,8 @@ bool ObfuscationPass::runOnModule(Module &M) {
         writeJsonMetrics(config.jsonMetricsPath, M);
     }
 
-    outs() << "\nObfuscation finished in " << std::fixed << std::setprecision(2)
-           << elapsedMs << " ms (modified=" << (modified ? "Yes" : "No")
+    outs() << "\nObfuscation finished in " << format("%.2f", elapsedMs)
+           << " ms (modified=" << (modified ? "Yes" : "No")
            << ", verified=" << (verificationPassed ? "Pass" : "Fail") << ")\n";
 
     return modified;
@@ -737,7 +737,7 @@ bool ObfuscationPass::flattenControlFlow(Function &F) {
     Value *LoadState = DispatchB.CreateLoad(I32Ty, SwitchVar);
     SwitchInst *SW = DispatchB.CreateSwitch(LoadState, DefaultBB, static_cast<unsigned>(origBlocks.size()));
     for (BasicBlock *BB : origBlocks) {
-        SW->addCase(ConstantInt::get(I32Ty, stateMap[BB]), BB);
+        SW->addCase(ConstantInt::get(IntegerType::getInt32Ty(Ctx), stateMap[BB]), BB);
     }
 
     // Update OrigEntry terminator
