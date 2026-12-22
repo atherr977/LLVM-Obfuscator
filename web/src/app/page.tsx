@@ -1,165 +1,174 @@
 import Link from "next/link";
-import {
-  ArrowRight,
-  ShieldCheck,
-  GitBranch,
-  BarChart3,
-  Lock,
-  Cpu,
-  Layers,
-  Terminal,
-} from "lucide-react";
+import { ArrowRight } from "lucide-react";
 
-const FEATURES = [
+const SPECS = [
   {
-    icon: ShieldCheck,
-    title: "Verifier-Gated Passes",
-    desc: "Every transformation runs through llvm::verifyModule with deterministic RNG seeds and structured JSON metrics.",
+    index: "01",
+    title: "Verifier-gated output",
+    body: "Every pass pipeline runs through llvm::verifyModule with deterministic RNG seeds and structured JSON metrics — no fake strength scores.",
   },
   {
-    icon: GitBranch,
-    title: "Interactive CFG Explorer",
-    desc: "Inspect basic blocks, loop back-edges, true/false branches, and dispatcher nodes side-by-side before and after obfuscation.",
+    index: "02",
+    title: "Multi-language frontends",
+    body: "Upload LLVM IR (.ll, .bc) directly or let Clang 21 and a static Python AST compiler lower .c, .cpp, and .py sources without executing user code.",
   },
   {
-    icon: BarChart3,
-    title: "Quantitative Analytics",
-    desc: "Real McCabe cyclomatic complexity, edge/node deltas, and LLVM opcode distribution charts—zero fake strength percentages.",
+    index: "03",
+    title: "Inspectable transforms",
+    body: "Compare side-by-side IR diffs, inspect per-function control flow graphs, and check real McCabe complexity and opcode deltas.",
   },
-  {
-    icon: Lock,
-    title: "Hardened Docker Sandbox",
-    desc: "Untrusted .ll/.bc uploads execute in non-root, read-only, network-disabled containers with CPU, RAM, and wall-clock caps.",
-  },
-  {
-    icon: Layers,
-    title: "Ordered Pass Pipeline",
-    desc: "Enable, reorder, and tune verified passes (CFF, String Encryption, MBA, InstSub, BCF, Indirect Calls, Constant Obfuscation).",
-  },
-  {
-    icon: Cpu,
-    title: "Shared Hybrid Architecture",
-    desc: "One C++17 LLVM engine and shared .NET 8 core library power the CLI, Avalonia Desktop GUI, and Web Platform.",
-  },
+];
+
+const PIPELINE = [
+  ["1", "Upload", ".ll / .bc or source"],
+  ["2", "Validate", "Syntax & compiler check"],
+  ["3", "Configure", "Pass order & RNG seed"],
+  ["4", "Transform", "LLVM 21 engine queue"],
+  ["5", "Inspect", "Diff, CFG & artifacts"],
 ];
 
 export default function LandingPage() {
   return (
     <div className="space-y-16">
       {/* Hero */}
-      <section className="grid-bg relative overflow-hidden rounded-2xl border border-border bg-surface p-8 sm:p-12">
-        <div className="grid items-center gap-10 lg:grid-cols-[1.15fr_1fr]">
-          <div className="space-y-6">
-            <span className="inline-flex items-center gap-2 rounded-full border border-sky-500/30 bg-sky-500/10 px-3 py-1 font-mono text-xs text-sky-300">
-              <Terminal className="h-3.5 w-3.5" />
-              LLVM IR · Bitcode · Stage 1 Verified Core
-            </span>
-
-            <h1 className="text-3xl font-bold tracking-tight text-slate-50 sm:text-5xl">
-              Modular LLVM IR Obfuscation &amp; Analysis Platform
-            </h1>
-
-            <p className="max-w-xl text-sm leading-6 text-slate-400 sm:text-base">
-              Choose <strong>Direct LLVM IR</strong> (<code className="rounded bg-elevated px-1.5 py-0.5 font-mono text-xs text-sky-300">.ll</code> /{" "}
-              <code className="rounded bg-elevated px-1.5 py-0.5 font-mono text-xs text-sky-300">.bc</code>) or{" "}
-              <strong>Multi-Language Source Upload</strong> (<code className="rounded bg-elevated px-1.5 py-0.5 font-mono text-xs text-emerald-300">.c</code>,{" "}
-              <code className="rounded bg-elevated px-1.5 py-0.5 font-mono text-xs text-emerald-300">.cpp</code>,{" "}
-              <code className="rounded bg-elevated px-1.5 py-0.5 font-mono text-xs text-emerald-300">.py</code>,{" "}
-              <code className="rounded bg-elevated px-1.5 py-0.5 font-mono text-xs text-emerald-300">.rs</code>, and more).
-              Automatically compile to LLVM IR, configure deterministic passes, inspect diffs &amp; CFGs, and download verified outputs.
-            </p>
-
-            <div className="flex flex-wrap gap-3">
-              <Link
-                href="/workspace"
-                className="inline-flex items-center gap-2 rounded-lg bg-sky-500 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-sky-400"
-              >
-                Launch Workspace
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-              <Link
-                href="/docs"
-                className="inline-flex items-center gap-2 rounded-lg border border-border bg-elevated px-5 py-2.5 text-sm font-medium text-slate-200 transition hover:border-slate-600 hover:text-white"
-              >
-                Architecture &amp; Docs
-              </Link>
-            </div>
+      <section className="grid items-start gap-10 pt-4 lg:grid-cols-[1.05fr_1fr] lg:gap-12">
+        <div className="space-y-6">
+          <div className="font-mono text-xs text-amber-400">
+            LLVM 21 · C++17 pass engine
           </div>
 
-          {/* Mini IR Preview Card */}
-          <div className="overflow-hidden rounded-xl border border-border bg-[#0b0f17] shadow-2xl shadow-black/40">
-            <div className="flex items-center justify-between border-b border-border bg-elevated px-4 py-2 text-[11px] font-mono text-slate-400">
-              <span>license_check.ll → obfuscated.ll</span>
-              <span className="text-emerald-400">verifyModule: PASS</span>
-            </div>
-            <div className="grid divide-y divide-border font-mono text-[11px] leading-5 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
-              <pre className="overflow-x-auto p-4 text-slate-400">
-{`define i32 @add_k(i32 %a, i32 %b) {
-entry:
-  %r = add i32 %a, %b
-  ret i32 %r
-}`}
-              </pre>
-              <pre className="overflow-x-auto bg-emerald-500/[0.03] p-4 text-slate-300">
-{`define i32 @add_k(i32 %a, i32 %b) {
-entry:
-  %x = xor i32 %a, %b
-  %y = and i32 %a, %b
-  %s = shl i32 %y, 1
-  %r = add i32 %x, %s ; MBA
-  ret i32 %r
-}`}
-              </pre>
-            </div>
-            <div className="flex flex-wrap justify-between gap-2 border-t border-border bg-surface px-4 py-2 font-mono text-[10px] text-slate-400">
-              <span>Seed: 12345</span>
-              <span>Pass: --mba --mba-level=2</span>
-              <span className="text-sky-300">Instr: 2 → 5 (+150%)</span>
-            </div>
-          </div>
-        </div>
-      </section>
+          <h1 className="text-3xl font-semibold leading-[1.15] tracking-tight text-zinc-100 sm:text-5xl">
+            Obfuscate LLVM IR.
+            <br />
+            <span className="text-zinc-400">Verify every instruction.</span>
+          </h1>
 
-      {/* Feature Grid */}
-      <section className="space-y-6">
-        <div>
-          <h2 className="text-xl font-semibold text-slate-100">Built for Compiler Research &amp; Security Engineering</h2>
-          <p className="mt-1 text-sm text-slate-400">
-            Designed around verifiable transformations, reproducible experiments, and strict upload isolation.
+          <p className="max-w-lg text-[15px] leading-relaxed text-zinc-400">
+            A compiler-research workbench for running deterministic obfuscation passes on
+            direct LLVM IR or compiled source files, with side-by-side diffs, CFG graphs,
+            and real structural metrics.
           </p>
+
+          <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-zinc-400">
+            {[".ll", ".bc", ".c", ".cpp", ".py"].map((ext) => (
+              <span
+                key={ext}
+                className="rounded border border-border bg-surface px-2 py-0.5 text-zinc-300"
+              >
+                {ext}
+              </span>
+            ))}
+            <span className="ml-1 text-zinc-500">static compilation only</span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <Link
+              href="/workspace"
+              className="inline-flex items-center gap-2 rounded-md bg-zinc-100 px-4 py-2 text-sm font-medium text-zinc-950 transition hover:bg-amber-400"
+            >
+              Open workspace
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+            <Link
+              href="/docs"
+              className="inline-flex items-center rounded-md border border-border px-4 py-2 text-sm font-medium text-zinc-300 transition hover:border-zinc-600 hover:text-zinc-100"
+            >
+              Documentation
+            </Link>
+          </div>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {FEATURES.map(({ icon: Icon, title, desc }) => (
-            <div
-              key={title}
-              className="rounded-xl border border-border bg-surface p-5 transition hover:border-slate-700"
-            >
-              <span className="mb-3 inline-flex h-9 w-9 items-center justify-center rounded-lg border border-sky-500/30 bg-sky-500/10 text-sky-400">
-                <Icon className="h-4 w-4" />
-              </span>
-              <h3 className="text-sm font-semibold text-slate-100">{title}</h3>
-              <p className="mt-1.5 text-xs leading-5 text-slate-400">{desc}</p>
+        {/* Realistic editor diff frame */}
+        <div className="overflow-hidden rounded-lg border border-border bg-surface">
+          <div className="flex items-center justify-between border-b border-border bg-elevated px-3.5 py-2 font-mono text-[11px] text-zinc-400">
+            <span className="truncate">add_key.ll — mba level 2</span>
+            <span className="text-emerald-400">verify: ok</span>
+          </div>
+
+          <div className="divide-y divide-border font-mono text-[12px] leading-6">
+            <div className="px-4 py-3 text-zinc-400">
+              <div className="mb-1 text-[10px] uppercase tracking-wider text-zinc-600">before</div>
+              <div className="flex gap-3">
+                <span className="w-4 select-none text-right text-zinc-600">1</span>
+                <span>define i32 @add_k(i32 %a, i32 %b) {"{"}</span>
+              </div>
+              <div className="flex gap-3 bg-rose-500/[0.06] text-rose-300/90">
+                <span className="w-4 select-none text-right text-rose-500/70">-</span>
+                <span>  %r = add i32 %a, %b</span>
+              </div>
+              <div className="flex gap-3">
+                <span className="w-4 select-none text-right text-zinc-600">3</span>
+                <span>  ret i32 %r</span>
+              </div>
+              <div className="flex gap-3">
+                <span className="w-4 select-none text-right text-zinc-600">4</span>
+                <span>{"}"}</span>
+              </div>
             </div>
-          ))}
+
+            <div className="px-4 py-3 text-zinc-200">
+              <div className="mb-1 text-[10px] uppercase tracking-wider text-zinc-600">after</div>
+              <div className="flex gap-3 text-zinc-400">
+                <span className="w-4 select-none text-right text-zinc-600">1</span>
+                <span>define i32 @add_k(i32 %a, i32 %b) {"{"}</span>
+              </div>
+              <div className="flex gap-3 bg-emerald-500/[0.07] text-emerald-300/90">
+                <span className="w-4 select-none text-right text-emerald-500/70">+</span>
+                <span>  %x = xor i32 %a, %b</span>
+              </div>
+              <div className="flex gap-3 bg-emerald-500/[0.07] text-emerald-300/90">
+                <span className="w-4 select-none text-right text-emerald-500/70">+</span>
+                <span>  %y = and i32 %a, %b</span>
+              </div>
+              <div className="flex gap-3 bg-emerald-500/[0.07] text-emerald-300/90">
+                <span className="w-4 select-none text-right text-emerald-500/70">+</span>
+                <span>  %s = shl i32 %y, 1</span>
+              </div>
+              <div className="flex gap-3 bg-emerald-500/[0.07] text-emerald-300/90">
+                <span className="w-4 select-none text-right text-emerald-500/70">+</span>
+                <span>  %r = add i32 %x, %s</span>
+              </div>
+              <div className="flex gap-3 text-zinc-400">
+                <span className="w-4 select-none text-right text-zinc-600">6</span>
+                <span>  ret i32 %r</span>
+              </div>
+              <div className="flex gap-3 text-zinc-400">
+                <span className="w-4 select-none text-right text-zinc-600">7</span>
+                <span>{"}"}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-elevated px-3.5 py-2 font-mono text-[11px] text-zinc-500">
+            <span>seed 12345</span>
+            <span>--mba --mba-level=2</span>
+            <span className="text-amber-400">2 → 5 instructions</span>
+          </div>
         </div>
       </section>
 
-      {/* Pipeline Workflow Strip */}
-      <section className="rounded-xl border border-border bg-surface p-6">
-        <p className="mb-4 font-mono text-xs uppercase tracking-wider text-slate-400">Standard Execution Workflow</p>
-        <div className="grid gap-3 sm:grid-cols-5">
-          {[
-            ["01", "Upload IR", ".ll or .bc file / built-in sample"],
-            ["02", "Preflight", "Validate syntax, magic bytes & metrics"],
-            ["03", "Configure", "Presets, ordered passes & RNG seed"],
-            ["04", "Execute", "Async queue with live SSE log stream"],
-            ["05", "Inspect", "Diff, CFG, charts & artifact downloads"],
-          ].map(([num, label, sub]) => (
-            <div key={num} className="rounded-lg border border-border bg-elevated p-3.5">
-              <div className="font-mono text-[11px] font-bold text-sky-400">{num}</div>
-              <div className="mt-1 text-sm font-semibold text-slate-100">{label}</div>
-              <div className="mt-0.5 text-[11px] text-slate-400">{sub}</div>
+      {/* Hairline 3-column spec section */}
+      <section className="grid gap-8 border-t border-border pt-10 md:grid-cols-3">
+        {SPECS.map((s) => (
+          <div key={s.index} className="space-y-2">
+            <div className="font-mono text-[11px] text-amber-400">{s.index}</div>
+            <h2 className="text-base font-semibold text-zinc-100">{s.title}</h2>
+            <p className="text-sm leading-relaxed text-zinc-400">{s.body}</p>
+          </div>
+        ))}
+      </section>
+
+      {/* Compact workflow strip */}
+      <section className="border-t border-border pt-10">
+        <div className="mb-4 font-mono text-[11px] uppercase tracking-wider text-zinc-500">
+          Pipeline
+        </div>
+        <div className="grid gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-5">
+          {PIPELINE.map(([num, label, sub]) => (
+            <div key={num} className="bg-surface px-4 py-3.5">
+              <div className="font-mono text-[10px] text-zinc-500">step {num}</div>
+              <div className="mt-1 text-sm font-medium text-zinc-100">{label}</div>
+              <div className="mt-0.5 text-xs text-zinc-500">{sub}</div>
             </div>
           ))}
         </div>

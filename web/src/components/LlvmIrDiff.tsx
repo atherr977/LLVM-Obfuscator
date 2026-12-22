@@ -22,26 +22,26 @@ function highlightLlvmLine(line: string) {
       {tokens.map((tok, i) => {
         if (!tok) return null;
         if (/^%[A-Za-z0-9_.$"]+$/.test(tok)) {
-          return <span key={i} className="text-sky-300">{tok}</span>;
+          return <span key={i} className="text-zinc-100">{tok}</span>;
         }
         if (/^@[A-Za-z0-9_.$"]+$/.test(tok)) {
           return <span key={i} className="text-amber-300">{tok}</span>;
         }
         if (/^(i1|i8|i16|i32|i64|i128|ptr|void|float|double)$/.test(tok)) {
-          return <span key={i} className="text-emerald-300">{tok}</span>;
+          return <span key={i} className="text-emerald-300/90">{tok}</span>;
         }
         if (LLVM_KEYWORDS.has(tok)) {
-          return <span key={i} className="text-violet-300">{tok}</span>;
+          return <span key={i} className="text-orange-300/90">{tok}</span>;
         }
         if (/^-?\d+$/.test(tok)) {
-          return <span key={i} className="text-rose-300">{tok}</span>;
+          return <span key={i} className="text-rose-300/90">{tok}</span>;
         }
         if (/^[A-Za-z0-9_.$]+:$/.test(tok)) {
-          return <span key={i} className="font-semibold text-cyan-300">{tok}</span>;
+          return <span key={i} className="font-semibold text-amber-400">{tok}</span>;
         }
-        return <span key={i} className="text-slate-300">{tok}</span>;
+        return <span key={i} className="text-zinc-300">{tok}</span>;
       })}
-      {comment && <span className="italic text-slate-500">{comment}</span>}
+      {comment && <span className="italic text-zinc-500">{comment}</span>}
     </>
   );
 }
@@ -73,9 +73,9 @@ export function LlvmIrDiff({ before, after, isBinary }: Props) {
 
   if (isBinary) {
     return (
-      <div className="rounded-lg border border-border bg-surface p-8 text-center text-sm text-slate-400">
-        Output format is binary LLVM Bitcode (<code className="text-sky-300">.bc</code>). Download the artifact or disassemble with{" "}
-        <code className="text-sky-300">llvm-dis</code> to inspect text IR.
+      <div className="rounded-lg border border-border bg-surface p-8 text-center text-sm text-zinc-400">
+        Output format is binary LLVM Bitcode (<code className="text-amber-400">.bc</code>). Download the artifact or disassemble with{" "}
+        <code className="text-amber-400">llvm-dis</code> to inspect text IR.
       </div>
     );
   }
@@ -83,58 +83,50 @@ export function LlvmIrDiff({ before, after, isBinary }: Props) {
   return (
     <div className="overflow-hidden rounded-lg border border-border bg-surface">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-elevated px-4 py-2.5">
-        <div className="flex items-center gap-3 text-xs">
-          <span className="font-mono text-slate-300">{rows.length} lines</span>
-          <span
-            className={`rounded-full border px-2 py-0.5 font-mono text-[11px] ${
-              changedCount > 0
-                ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
-                : "border-border bg-surface text-slate-400"
-            }`}
-          >
-            {changedCount} differing lines
+        <div className="flex items-center gap-3 font-mono text-[11px]">
+          <span className="text-zinc-300">{rows.length} lines</span>
+          <span className={changedCount > 0 ? "text-amber-400" : "text-zinc-500"}>
+            {changedCount} differing
           </span>
         </div>
 
-        <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-300">
+        <label className="flex cursor-pointer items-center gap-2 text-xs text-zinc-300">
           <input
             type="checkbox"
             checked={onlyChanges}
             onChange={(e) => setOnlyChanges(e.target.checked)}
-            className="h-3.5 w-3.5 rounded border-slate-600 bg-surface accent-sky-400"
+            className="h-3.5 w-3.5 rounded accent-amber-500"
           />
-          Show differing lines only
+          Only differences
         </label>
       </div>
 
-      <div className="grid grid-cols-2 border-b border-border bg-[#0c111b] font-mono text-[11px] text-slate-400">
-        <div className="border-r border-border px-4 py-1.5">Before (Input LLVM IR)</div>
-        <div className="px-4 py-1.5">After (Output LLVM IR)</div>
+      <div className="grid grid-cols-2 border-b border-border bg-canvas font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+        <div className="border-r border-border px-4 py-1.5">Before</div>
+        <div className="px-4 py-1.5">After</div>
       </div>
 
       <div className="code-scroll max-h-[560px] overflow-auto font-mono text-[12px] leading-5">
         {visibleRows.length === 0 ? (
-          <div className="p-8 text-center text-xs text-slate-500">
-            No differing lines between Before and After IR (identical modules).
+          <div className="p-8 text-center text-xs text-zinc-500">
+            No differing lines between Before and After IR.
           </div>
         ) : (
           visibleRows.map((row) => (
             <div
               key={row.idx}
-              className={`grid grid-cols-2 border-b border-slate-800/40 ${
-                row.changed ? "bg-amber-500/[0.04]" : ""
-              }`}
+              className="grid grid-cols-2 border-b border-border/40"
             >
               <div
                 className={`flex min-w-0 border-r border-border px-2 py-0.5 ${
-                  row.changed ? "bg-rose-500/[0.06]" : ""
+                  row.changed ? "bg-rose-500/[0.07]" : ""
                 }`}
               >
-                <span className="mr-3 w-8 shrink-0 select-none text-right text-slate-600">{row.idx}</span>
+                <span className="mr-3 w-8 shrink-0 select-none text-right text-zinc-600">{row.idx}</span>
                 <span className="whitespace-pre">{highlightLlvmLine(row.left)}</span>
               </div>
-              <div className={`flex min-w-0 px-2 py-0.5 ${row.changed ? "bg-emerald-500/[0.06]" : ""}`}>
-                <span className="mr-3 w-8 shrink-0 select-none text-right text-slate-600">{row.idx}</span>
+              <div className={`flex min-w-0 px-2 py-0.5 ${row.changed ? "bg-emerald-500/[0.07]" : ""}`}>
+                <span className="mr-3 w-8 shrink-0 select-none text-right text-zinc-600">{row.idx}</span>
                 <span className="whitespace-pre">{highlightLlvmLine(row.right)}</span>
               </div>
             </div>

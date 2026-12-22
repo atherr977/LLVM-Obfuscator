@@ -2,16 +2,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Shield, Terminal, History, BookOpen, Home } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import type { HealthResponse } from "@/lib/types";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Overview", icon: Home },
-  { href: "/workspace", label: "Workspace", icon: Terminal },
-  { href: "/history", label: "History", icon: History },
-  { href: "/docs", label: "Docs", icon: BookOpen },
+  { href: "/", label: "Overview" },
+  { href: "/workspace", label: "Workspace" },
+  { href: "/history", label: "History" },
+  { href: "/docs", label: "Docs" },
 ];
 
 export function Navbar() {
@@ -22,47 +21,42 @@ export function Navbar() {
     api.health().then(setHealth).catch(() => setHealth(null));
   }, []);
 
-  const badgeColor =
-    health?.nativeEngineAvailable
-      ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
-      : health
-        ? "border-amber-500/40 bg-amber-500/10 text-amber-300"
-        : "border-rose-500/40 bg-rose-500/10 text-rose-300";
-
-  const badgeText = health?.nativeEngineAvailable
-    ? `Engine: ${health.engineMode}`
+  const dotColor = health?.nativeEngineAvailable
+    ? "bg-emerald-400"
     : health
-      ? "Analyzer Mode"
-      : "API Offline";
+      ? "bg-amber-400"
+      : "bg-zinc-500";
+
+  const statusText = health?.nativeEngineAvailable
+    ? `${health.engineMode} · ready`
+    : health
+      ? "analyzer only"
+      : "api offline";
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border bg-canvas/85 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4 sm:px-6">
-        <div className="flex items-center gap-6">
-          <Link href="/" className="flex items-center gap-2.5 text-sm font-semibold tracking-tight text-slate-100">
-            <span className="flex h-7 w-7 items-center justify-center rounded-md border border-sky-400/40 bg-sky-500/15 text-sky-400">
-              <Shield className="h-4 w-4" />
+    <header className="sticky top-0 z-40 border-b border-border bg-canvas/95 backdrop-blur">
+      <div className="mx-auto flex h-13 max-w-6xl items-center justify-between px-4 py-2.5 sm:px-6">
+        <div className="flex items-center gap-7">
+          <Link href="/" className="flex items-center gap-2.5 text-sm font-semibold tracking-tight text-zinc-100">
+            <span className="flex h-6 w-6 items-center justify-center rounded border border-amber-500/50 bg-amber-500/10 font-mono text-[10px] font-bold text-amber-400">
+              IR
             </span>
-            <span>LLVM Obfuscator</span>
-            <span className="rounded border border-border bg-elevated px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
-              v1.0
-            </span>
+            <span className="font-mono text-[13px] font-semibold">llvm-obfuscator</span>
           </Link>
 
-          <nav className="hidden items-center gap-1 md:flex">
-            {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
+          <nav className="flex items-center gap-0.5">
+            {NAV_ITEMS.map(({ href, label }) => {
               const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
               return (
                 <Link
                   key={href}
                   href={href}
-                  className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                  className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
                     active
-                      ? "bg-elevated text-sky-300 border border-border"
-                      : "text-slate-400 hover:bg-surface hover:text-slate-200 border border-transparent"
+                      ? "bg-elevated text-zinc-100"
+                      : "text-zinc-400 hover:bg-surface hover:text-zinc-200"
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5" />
                   {label}
                 </Link>
               );
@@ -70,23 +64,13 @@ export function Navbar() {
           </nav>
         </div>
 
-        <div className="flex items-center gap-3">
-          <span
-            title={health?.engineDescription ?? "Start ASP.NET Core API on port 5080"}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[11px] ${badgeColor}`}
-          >
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                health?.nativeEngineAvailable
-                  ? "bg-emerald-400"
-                  : health
-                    ? "bg-amber-400"
-                    : "bg-rose-400"
-              }`}
-            />
-            {badgeText}
-          </span>
-        </div>
+        <span
+          title={health?.engineDescription ?? "Backend API is starting up or unreachable"}
+          className="hidden items-center gap-2 font-mono text-[11px] text-zinc-400 sm:inline-flex"
+        >
+          <span className={`h-1.5 w-1.5 rounded-full ${dotColor}`} />
+          <span>{statusText}</span>
+        </span>
       </div>
     </header>
   );

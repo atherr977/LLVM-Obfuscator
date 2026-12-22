@@ -10,12 +10,12 @@ const COL_GAP = 46;
 const ROW_GAP = 64;
 
 const NODE_STYLES: Record<CfgNode["kind"], { fill: string; stroke: string; badge: string }> = {
-  entry: { fill: "#0f2230", stroke: "#38bdf8", badge: "ENTRY" },
-  branch: { fill: "#1d1b2e", stroke: "#a78bfa", badge: "BRANCH" },
-  exit: { fill: "#102821", stroke: "#34d399", badge: "EXIT" },
-  dispatch: { fill: "#2a1a12", stroke: "#fb923c", badge: "DISPATCH" },
-  fake: { fill: "#2a141b", stroke: "#f43f5e", badge: "FAKE" },
-  body: { fill: "#131b29", stroke: "#475569", badge: "BLOCK" },
+  entry: { fill: "#1f1a10", stroke: "#f59e0b", badge: "ENTRY" },
+  branch: { fill: "#1a1924", stroke: "#a1a1aa", badge: "BRANCH" },
+  exit: { fill: "#101f17", stroke: "#4ade80", badge: "EXIT" },
+  dispatch: { fill: "#241712", stroke: "#fb923c", badge: "DISPATCH" },
+  fake: { fill: "#241316", stroke: "#f43f5e", badge: "FAKE" },
+  body: { fill: "#16161a", stroke: "#52525b", badge: "BLOCK" },
 };
 
 export function CfgViewer({ graph }: { graph: CfgGraph }) {
@@ -25,7 +25,6 @@ export function CfgViewer({ graph }: { graph: CfgGraph }) {
   const layout = useMemo(() => {
     if (!graph.nodes.length) return { width: 400, height: 200, positions: new Map<string, { x: number; y: number }>() };
 
-    // Simple deterministic BFS layering
     const adj = new Map<string, string[]>();
     for (const n of graph.nodes) adj.set(n.id, []);
     for (const e of graph.edges) adj.get(e.from)?.push(e.to);
@@ -82,43 +81,43 @@ export function CfgViewer({ graph }: { graph: CfgGraph }) {
 
   if (!graph.nodes.length) {
     return (
-      <div className="rounded-lg border border-border bg-surface p-8 text-center text-sm text-slate-400">
-        No basic blocks extracted for <code className="text-sky-300">@{graph.functionName}</code>.
+      <div className="rounded-lg border border-border bg-surface p-8 text-center text-sm text-zinc-400">
+        No basic blocks extracted for <code className="text-amber-400">@{graph.functionName}</code>.
       </div>
     );
   }
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_280px]">
-      <div className="overflow-hidden rounded-lg border border-border bg-[#0b0f17]">
+      <div className="overflow-hidden rounded-lg border border-border bg-canvas">
         <div className="flex items-center justify-between border-b border-border bg-elevated px-4 py-2 text-xs">
           <div className="flex items-center gap-3">
-            <span className="font-mono font-semibold text-sky-300">@{graph.functionName}</span>
-            <span className="text-slate-400">
+            <span className="font-mono font-semibold text-amber-400">@{graph.functionName}</span>
+            <span className="font-mono text-[11px] text-zinc-500">
               {graph.nodes.length} blocks · {graph.edges.length} edges
             </span>
           </div>
           <div className="flex items-center gap-1">
             <button
               onClick={() => setZoom((z) => Math.max(0.5, z - 0.15))}
-              className="rounded p-1 text-slate-400 hover:bg-surface hover:text-slate-100"
+              className="rounded p-1 text-zinc-400 hover:bg-surface hover:text-zinc-100"
               title="Zoom out"
             >
               <ZoomOut className="h-3.5 w-3.5" />
             </button>
-            <span className="w-10 text-center font-mono text-[11px] text-slate-400">
+            <span className="w-10 text-center font-mono text-[11px] text-zinc-400">
               {Math.round(zoom * 100)}%
             </span>
             <button
               onClick={() => setZoom((z) => Math.min(1.8, z + 0.15))}
-              className="rounded p-1 text-slate-400 hover:bg-surface hover:text-slate-100"
+              className="rounded p-1 text-zinc-400 hover:bg-surface hover:text-zinc-100"
               title="Zoom in"
             >
               <ZoomIn className="h-3.5 w-3.5" />
             </button>
             <button
               onClick={() => setZoom(1)}
-              className="rounded p-1 text-slate-400 hover:bg-surface hover:text-slate-100"
+              className="rounded p-1 text-zinc-400 hover:bg-surface hover:text-zinc-100"
               title="Reset zoom"
             >
               <RotateCcw className="h-3.5 w-3.5" />
@@ -135,10 +134,10 @@ export function CfgViewer({ graph }: { graph: CfgGraph }) {
           >
             <defs>
               <marker id="arrow-uncond" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
-                <polygon points="0 0, 8 3, 0 6" fill="#64748b" />
+                <polygon points="0 0, 8 3, 0 6" fill="#71717a" />
               </marker>
               <marker id="arrow-true" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
-                <polygon points="0 0, 8 3, 0 6" fill="#34d399" />
+                <polygon points="0 0, 8 3, 0 6" fill="#4ade80" />
               </marker>
               <marker id="arrow-false" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
                 <polygon points="0 0, 8 3, 0 6" fill="#f87171" />
@@ -148,7 +147,6 @@ export function CfgViewer({ graph }: { graph: CfgGraph }) {
               </marker>
             </defs>
 
-            {/* Edges */}
             {graph.edges.map((edge, idx) => {
               const from = layout.positions.get(edge.from);
               const to = layout.positions.get(edge.to);
@@ -161,12 +159,12 @@ export function CfgViewer({ graph }: { graph: CfgGraph }) {
 
               const stroke =
                 edge.kind === "true"
-                  ? "#34d399"
+                  ? "#4ade80"
                   : edge.kind === "false"
                     ? "#f87171"
                     : edge.kind === "switch"
                       ? "#fb923c"
-                      : "#64748b";
+                      : "#71717a";
 
               const isBackEdge = y2 <= y1;
               const d = isBackEdge
@@ -179,7 +177,7 @@ export function CfgViewer({ graph }: { graph: CfgGraph }) {
                   d={d}
                   fill="none"
                   stroke={stroke}
-                  strokeWidth={1.6}
+                  strokeWidth={1.5}
                   strokeDasharray={isBackEdge ? "4 3" : undefined}
                   markerEnd={`url(#arrow-${edge.kind})`}
                   opacity={0.9}
@@ -187,7 +185,6 @@ export function CfgViewer({ graph }: { graph: CfgGraph }) {
               );
             })}
 
-            {/* Nodes */}
             {graph.nodes.map((node) => {
               const pos = layout.positions.get(node.id);
               if (!pos) return null;
@@ -204,10 +201,10 @@ export function CfgViewer({ graph }: { graph: CfgGraph }) {
                   <rect
                     width={NODE_W}
                     height={NODE_H}
-                    rx={8}
+                    rx={6}
                     fill={st.fill}
-                    stroke={isSelected ? "#e2e8f0" : st.stroke}
-                    strokeWidth={isSelected ? 2 : 1.4}
+                    stroke={isSelected ? "#fafafa" : st.stroke}
+                    strokeWidth={isSelected ? 2 : 1.25}
                   />
                   <text
                     x={12}
@@ -222,17 +219,17 @@ export function CfgViewer({ graph }: { graph: CfgGraph }) {
                   <text
                     x={NODE_W - 12}
                     y={20}
-                    fill="#94a3b8"
+                    fill="#a1a1aa"
                     fontSize={10}
                     fontFamily="ui-monospace, monospace"
                     textAnchor="end"
                   >
-                    {node.instructionCount} instr
+                    {node.instructionCount} op
                   </text>
                   <text
                     x={12}
                     y={40}
-                    fill="#f1f5f9"
+                    fill="#f4f4f5"
                     fontSize={12}
                     fontFamily="ui-monospace, monospace"
                     fontWeight={600}
@@ -245,44 +242,43 @@ export function CfgViewer({ graph }: { graph: CfgGraph }) {
           </svg>
         </div>
 
-        <div className="flex flex-wrap gap-4 border-t border-border bg-elevated px-4 py-2 text-[11px] text-slate-400">
-          <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-emerald-400" /> True branch</span>
-          <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-rose-400" /> False branch</span>
-          <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-slate-500" /> Unconditional</span>
-          <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-orange-400" /> Switch / Indirect</span>
-          <span className="text-slate-500">Dashed = back-edge / loop</span>
+        <div className="flex flex-wrap gap-4 border-t border-border bg-elevated px-4 py-2 font-mono text-[10px] text-zinc-400">
+          <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-emerald-400" /> true</span>
+          <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-rose-400" /> false</span>
+          <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-zinc-500" /> uncond</span>
+          <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-orange-400" /> switch</span>
+          <span className="text-zinc-500">dashed = back-edge</span>
         </div>
       </div>
 
-      {/* Block Inspector */}
       <aside className="rounded-lg border border-border bg-surface p-4">
-        <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
-          Basic Block Inspector
+        <h4 className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+          Block inspector
         </h4>
         {selected ? (
           <div className="space-y-3">
             <div>
-              <p className="font-mono text-sm font-semibold text-sky-300">%{selected.label}</p>
-              <p className="text-xs text-slate-400">
-                Kind: <span className="text-slate-200">{selected.kind}</span> · {selected.instructionCount} instructions
+              <p className="font-mono text-sm font-semibold text-amber-400">%{selected.label}</p>
+              <p className="text-xs text-zinc-400">
+                kind: <span className="text-zinc-200">{selected.kind}</span> · {selected.instructionCount} ops
               </p>
             </div>
-            <div className="code-scroll max-h-80 overflow-auto rounded border border-border bg-[#0b0f17] p-2.5 font-mono text-[11px] leading-5 text-slate-300">
+            <div className="code-scroll max-h-80 overflow-auto rounded border border-border bg-canvas p-2.5 font-mono text-[11px] leading-5 text-zinc-300">
               {selected.previewLines.map((line, idx) => (
                 <div key={idx} className="whitespace-pre-wrap break-all">
                   {line}
                 </div>
               ))}
               {selected.instructionCount > selected.previewLines.length && (
-                <div className="mt-1 text-slate-500">
-                  … +{selected.instructionCount - selected.previewLines.length} more instructions
+                <div className="mt-1 text-zinc-500">
+                  … +{selected.instructionCount - selected.previewLines.length} more
                 </div>
               )}
             </div>
           </div>
         ) : (
-          <p className="text-xs leading-5 text-slate-500">
-            Click any basic block node in the graph to inspect its LLVM IR instructions and terminator.
+          <p className="text-xs leading-5 text-zinc-500">
+            Click a basic block in the graph to inspect its LLVM IR instructions.
           </p>
         )}
       </aside>

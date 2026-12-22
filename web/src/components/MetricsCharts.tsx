@@ -20,8 +20,8 @@ interface Props {
 export function MetricsCharts({ before, after }: Props) {
   const comparisonData = [
     { metric: "Functions", Before: before.functions, After: after.functions },
-    { metric: "Basic Blocks", Before: before.basicBlocks, After: after.basicBlocks },
-    { metric: "CFG Edges", Before: before.edges, After: after.edges },
+    { metric: "Blocks", Before: before.basicBlocks, After: after.basicBlocks },
+    { metric: "Edges", Before: before.edges, After: after.edges },
     { metric: "Instructions", Before: before.instructions, After: after.instructions },
     { metric: "Cyclomatic CC", Before: before.cyclomaticComplexity, After: after.cyclomaticComplexity },
   ];
@@ -42,42 +42,42 @@ export function MetricsCharts({ before, after }: Props) {
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       <div className="rounded-lg border border-border bg-surface p-5">
-        <h3 className="mb-1 text-sm font-semibold text-slate-100">Structural Metrics Comparison</h3>
-        <p className="mb-4 text-xs text-slate-400">Before vs. After LLVM IR module complexity</p>
+        <h3 className="mb-1 text-sm font-semibold text-zinc-100">Structural metrics</h3>
+        <p className="mb-4 text-xs text-zinc-500">Before vs. after LLVM IR complexity</p>
         <div className="h-72 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={comparisonData} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-              <XAxis dataKey="metric" stroke="#94a3b8" fontSize={11} />
-              <YAxis stroke="#94a3b8" fontSize={11} />
+              <CartesianGrid strokeDasharray="3 3" stroke="#27272e" />
+              <XAxis dataKey="metric" stroke="#71717a" fontSize={11} />
+              <YAxis stroke="#71717a" fontSize={11} />
               <Tooltip
-                contentStyle={{ backgroundColor: "#0f141e", borderColor: "#334155", fontSize: 12 }}
-                itemStyle={{ color: "#e2e8f0" }}
+                contentStyle={{ backgroundColor: "#131316", borderColor: "#27272e", fontSize: 12 }}
+                itemStyle={{ color: "#ececef" }}
               />
               <Legend wrapperStyle={{ fontSize: 12 }} />
-              <Bar dataKey="Before" fill="#38bdf8" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="After" fill="#34d399" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="Before" fill="#52525b" radius={[3, 3, 0, 0]} />
+              <Bar dataKey="After" fill="#f59e0b" radius={[3, 3, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
       </div>
 
       <div className="rounded-lg border border-border bg-surface p-5">
-        <h3 className="mb-1 text-sm font-semibold text-slate-100">LLVM Opcode Distribution (Top 12)</h3>
-        <p className="mb-4 text-xs text-slate-400">Instruction frequency shifts across transformations</p>
+        <h3 className="mb-1 text-sm font-semibold text-zinc-100">Opcode distribution (top 12)</h3>
+        <p className="mb-4 text-xs text-zinc-500">Instruction frequency shifts across passes</p>
         <div className="h-72 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={opcodeData} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-              <XAxis dataKey="opcode" stroke="#94a3b8" fontSize={10} />
-              <YAxis stroke="#94a3b8" fontSize={11} />
+              <CartesianGrid strokeDasharray="3 3" stroke="#27272e" />
+              <XAxis dataKey="opcode" stroke="#71717a" fontSize={10} />
+              <YAxis stroke="#71717a" fontSize={11} />
               <Tooltip
-                contentStyle={{ backgroundColor: "#0f141e", borderColor: "#334155", fontSize: 12 }}
-                itemStyle={{ color: "#e2e8f0" }}
+                contentStyle={{ backgroundColor: "#131316", borderColor: "#27272e", fontSize: 12 }}
+                itemStyle={{ color: "#ececef" }}
               />
               <Legend wrapperStyle={{ fontSize: 12 }} />
-              <Bar dataKey="Before" fill="#818cf8" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="After" fill="#f59e0b" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="Before" fill="#52525b" radius={[3, 3, 0, 0]} />
+              <Bar dataKey="After" fill="#4ade80" radius={[3, 3, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
