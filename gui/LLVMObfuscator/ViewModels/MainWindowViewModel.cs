@@ -12,9 +12,6 @@ using Microsoft.Extensions.Logging;
 
 namespace LLVMObfuscatorAvalonia.ViewModels;
 
-/// <summary>
-/// Main window view model with dependency injection and advanced features
-/// </summary>
 public partial class MainWindowViewModel : ObservableObject
 {
     private readonly ILogger<MainWindowViewModel>? _logger;
@@ -29,7 +26,7 @@ public partial class MainWindowViewModel : ObservableObject
     private string _themeButtonText = "Dark";
 
     [ObservableProperty]
-    private bool _isDarkTheme = false;
+    private bool _isDarkTheme;
 
     [ObservableProperty]
     private string _applicationTitle = "LLVM Code Obfuscator";
@@ -41,104 +38,68 @@ public partial class MainWindowViewModel : ObservableObject
     private bool _isFileSelectionVisible = true;
 
     [ObservableProperty]
-    private bool _isConfigurationVisible = false;
+    private bool _isConfigurationVisible;
 
     [ObservableProperty]
-    private bool _isResultsVisible = false;
+    private bool _isResultsVisible;
 
     public FileSelectionViewModel FileSelectionViewModel { get; }
     public ConfigurationViewModel ConfigurationViewModel { get; }
     public ResultsViewModel ResultsViewModel { get; }
-    
-    // View instances
+
     private FileSelectionView? _fileSelectionView;
     private ConfigurationView? _configurationView;
     private ResultsView? _resultsView;
-    
+
     public ObservableCollection<string> RecentFiles { get; } = new();
     public ObservableCollection<string> Notifications { get; } = new();
 
-    // Window reference for minimize/close operations
     public Avalonia.Controls.Window? Window { get; set; }
 
     public MainWindowViewModel()
+        : this(
+            Program.ServiceProvider?.GetService<ILogger<MainWindowViewModel>>(),
+            Program.ServiceProvider?.GetService<IConfigurationService>(),
+            Program.ServiceProvider?.GetService<IDialogService>(),
+            Program.ServiceProvider?.GetService<INotificationService>(),
+            Program.ServiceProvider?.GetService<FileSelectionViewModel>(),
+            Program.ServiceProvider?.GetService<ConfigurationViewModel>(),
+            Program.ServiceProvider?.GetService<ResultsViewModel>())
     {
-        // Fallback constructor for design-time - get services from DI if available
-        _logger = Program.ServiceProvider?.GetService<ILogger<MainWindowViewModel>>();
-        _configService = Program.ServiceProvider?.GetService<IConfigurationService>();
-        _dialogService = Program.ServiceProvider?.GetService<IDialogService>();
-        _notificationService = Program.ServiceProvider?.GetService<INotificationService>();
-        
-        // If services are null, we're in design mode - use dummy implementations
-        if (_logger == null || _configService == null || _dialogService == null || _notificationService == null)
-        {
-            FileSelectionViewModel = new FileSelectionViewModel();
-            ConfigurationViewModel = new ConfigurationViewModel();
-            ResultsViewModel = new ResultsViewModel();
-            return;
-        }
-        
-        // Initialize properly with services
-        _logger.LogInformation("Initializing MainWindowViewModel (fallback constructor)");
-
-        // Get ViewModels from DI
-        FileSelectionViewModel = Program.ServiceProvider?.GetService<FileSelectionViewModel>() ?? new FileSelectionViewModel();
-        ConfigurationViewModel = Program.ServiceProvider?.GetService<ConfigurationViewModel>() ?? new ConfigurationViewModel();
-        ResultsViewModel = Program.ServiceProvider?.GetService<ResultsViewModel>() ?? new ResultsViewModel();
-
-        // Connect view models
-        FileSelectionViewModel.FileSelected += (sender, filePath) => OnFileSelected(filePath);
-        ConfigurationViewModel.ObfuscationStarted += (sender, e) => OnObfuscationStarted();
-        ConfigurationViewModel.ObfuscationCompleted += (sender, success) => OnObfuscationCompleted(success);
-        ConfigurationViewModel.ProgressUpdated += (sender, progress) => OnProgressUpdated(progress);
-        ResultsViewModel.ReturnToFileSelectionAction = ReturnToFileSelection;
-
-        // Subscribe to notifications
-        _notificationService.NotificationShown += OnNotificationShown;
-
-        // Load recent files and theme
-        LoadRecentFiles();
-        LoadThemePreference();
-        
-        // Initialize current view to file selection
-        SetCurrentView(FileSelectionViewModel);
     }
 
     public MainWindowViewModel(
-        ILogger<MainWindowViewModel> logger,
-        IConfigurationService configService,
-        IDialogService dialogService,
-        INotificationService notificationService)
+        ILogger<MainWindowViewModel>? logger,
+        IConfigurationService? configService,
+        IDialogService? dialogService,
+        INotificationService? notificationService,
+        FileSelectionViewModel? fileSelectionViewModel = null,
+        ConfigurationViewModel? configurationViewModel = null,
+        ResultsViewModel? resultsViewModel = null)
     {
         _logger = logger;
         _configService = configService;
         _dialogService = dialogService;
         _notificationService = notificationService;
 
-        _logger.LogInformation("Initializing MainWindowViewModel");
+        FileSelectionViewModel = fileSelectionViewModel ?? new FileSelectionViewModel();
+        ConfigurationViewModel = configurationViewModel ?? new ConfigurationViewModel();
+        ResultsViewModel = resultsViewModel ?? new ResultsViewModel(_dialogService);
 
-        // Get ViewModels from DI
-        FileSelectionViewModel = Program.ServiceProvider?.GetService<FileSelectionViewModel>() ?? new FileSelectionViewModel();
-        ConfigurationViewModel = Program.ServiceProvider?.GetService<ConfigurationViewModel>() ?? new ConfigurationViewModel();
-        ResultsViewModel = Program.ServiceProvider?.GetService<ResultsViewModel>() ?? new ResultsViewModel();
-
-        // Connect view models
-        FileSelectionViewModel.FileSelected += (sender, filePath) => OnFileSelected(filePath);
-        ConfigurationViewModel.ObfuscationStarted += (sender, e) => OnObfuscationStarted();
-        ConfigurationViewModel.ObfuscationCompleted += (sender, success) => OnObfuscationCompleted(success);
-        ConfigurationViewModel.ProgressUpdated += (sender, progress) => OnProgressUpdated(progress);
+        FileSelectionViewModel.FileSelected += (_, filePath) => OnFileSelected(filePath);
+        ConfigurationViewModel.ObfuscationStarted += (_, _) => OnObfuscationStarted();
+        ConfigurationViewModel.ObfuscationFinished += (_, result) => OnObfuscationFinished(result);
+        ConfigurationViewModel.ProgressUpdated += (_, progress) => OnProgressUpdated(progress);
+        ConfigurationViewModel.ErrorOccurred += (_, error) => OnErrorOccurred(error);
         ResultsViewModel.ReturnToFileSelectionAction = ReturnToFileSelection;
 
-        // Subscribe to notifications
-        _notificationService.NotificationShown += OnNotificationShown;
+        if (_notificationService != null)
+        {
+            _notificationService.NotificationShown += OnNotificationShown;
+        }
 
-        // Load recent files
         LoadRecentFiles();
-
-        // Load theme preference
         LoadThemePreference();
-        
-        // Initialize current view to file selection
         SetCurrentView(FileSelectionViewModel);
     }
 
@@ -147,16 +108,14 @@ public partial class MainWindowViewModel : ObservableObject
     {
         IsDarkTheme = !IsDarkTheme;
         ThemeButtonText = IsDarkTheme ? "Light" : "Dark";
-        
-        // Apply theme
+
         if (Application.Current != null)
         {
-            Application.Current.RequestedThemeVariant = IsDarkTheme 
-                ? Avalonia.Styling.ThemeVariant.Dark 
+            Application.Current.RequestedThemeVariant = IsDarkTheme
+                ? Avalonia.Styling.ThemeVariant.Dark
                 : Avalonia.Styling.ThemeVariant.Light;
         }
-        
-        // Save preference
+
         if (_configService != null)
         {
             _configService.Settings.Application.Theme = IsDarkTheme ? "Dark" : "Light";
@@ -165,185 +124,54 @@ public partial class MainWindowViewModel : ObservableObject
 
         StatusMessage = IsDarkTheme ? "Switched to dark theme" : "Switched to light theme";
         _logger?.LogInformation("Theme toggled to {Theme}", IsDarkTheme ? "Dark" : "Light");
-        _notificationService?.ShowInformation($"Theme changed to {(IsDarkTheme ? "Dark" : "Light")}");
     }
 
     [RelayCommand]
     private async Task Help()
     {
-        _logger?.LogInformation("Help requested");
-        
         var helpMessage = @"LLVM Code Obfuscator Help
 
-File Selection:
-• Browse and select your LLVM IR file (.ll or .bc)
-• View file information and size
-• Recent files are saved for quick access
+Workflow:
+1. File Selection: Browse or drag-and-drop a valid .ll or .bc file (max 50 MB).
+2. Configuration: Pick a preset or customize verified passes, RNG seed, cycles, and target functions.
+3. Results: Monitor live progress, inspect real Before/After IR metrics, verify IR status, and save output/report files.
 
-Configuration:
-• Choose a preset (Basic, Standard, Aggressive, Custom)
-• Enable specific obfuscation techniques
-• Configure advanced options
-• Save profiles for reuse
+Note: Unfinished prototype passes (Virtualization, Anti-Tamper, Polymorphic, Metamorphic, Dynamic) are quarantined in Stage 1 so output IR stays valid.";
 
-Results:
-• Monitor obfuscation progress
-• View detailed statistics
-• Download output and reports
-• Review transformation details
-
-Keyboard Shortcuts:
-• Ctrl+O: Open file
-• Ctrl+S: Save profile
-• Ctrl+R: Start obfuscation
-• F1: Help
-• F11: Toggle fullscreen";
-
-        await _dialogService?.ShowInformationAsync("Help", helpMessage);
+        if (_dialogService != null)
+        {
+            await _dialogService.ShowInformationAsync("Help", helpMessage);
+        }
     }
 
     [RelayCommand]
     private async Task About()
     {
-        _logger?.LogInformation("About dialog requested");
-        
         var aboutMessage = @"LLVM Code Obfuscator
-Version 4.0.0
+Version 4.1.0 (Stage 1 Stabilized)
 
-Professional LLVM-based code obfuscation tool with enterprise-grade features.
+Desktop frontend for the modular C++17 LLVM IR obfuscation engine.
 
-Built with:
-• Avalonia UI 11.0
-• .NET 8
-• Serilog Logging
-• Dependency Injection
-• FluentValidation
+Verified Core Passes:
+• Control Flow Obfuscation (opaque predicates)
+• String Encryption (per-string XOR key)
+• Bogus Code & Fake Loop Insertion (PHI-safe)
+• Instruction Substitution & MBA
+• Control Flow Flattening (with reg2mem)
+• Indirect Calls & Safe Constant Obfuscation
+• Anti-Debugging (Windows only)
 
-Features:
-✓ 15+ obfuscation techniques
-✓ Profile management
-✓ Batch processing
-✓ Comprehensive logging
-✓ Cross-platform support
+Built with .NET 8, Avalonia UI 11, Serilog, and FluentValidation.";
 
-© 2025 LLVM Obfuscator Project
-All rights reserved.";
-
-        await _dialogService?.ShowInformationAsync("About", aboutMessage);
-    }
-
-    [RelayCommand]
-    private async Task OpenRecentFile(string filePath)
-    {
-        _logger?.LogInformation("Opening recent file: {FilePath}", filePath);
-        
-        if (System.IO.File.Exists(filePath))
+        if (_dialogService != null)
         {
-            await FileSelectionViewModel.LoadFile(filePath);
-            SetCurrentView(FileSelectionViewModel); // Switch to file selection view
-            _notificationService?.ShowSuccess($"Loaded file: {System.IO.Path.GetFileName(filePath)}");
-        }
-        else
-        {
-            _notificationService?.ShowWarning("File not found", "The selected file no longer exists");
-            RecentFiles.Remove(filePath);
-        }
-    }
-
-    [RelayCommand]
-    private async Task ClearRecentFiles()
-    {
-        _logger?.LogInformation("Clearing recent files");
-        
-        var confirmed = _dialogService != null ? await _dialogService.ShowConfirmationAsync(
-            "Clear Recent Files",
-            "Are you sure you want to clear all recent files?"
-        ) : false;
-
-        if (confirmed)
-        {
-            _configService?.ClearRecentFiles();
-            RecentFiles.Clear();
-            _notificationService?.ShowInformation("Recent files cleared");
-        }
-    }
-
-    [RelayCommand]
-    private async Task ExportSettings()
-    {
-        _logger?.LogInformation("Exporting settings");
-        
-        var filePath = await _dialogService?.ShowSaveFileDialogAsync(
-            "Export Settings",
-            "settings.json",
-            new[] { "json" }
-        );
-
-        if (!string.IsNullOrEmpty(filePath))
-        {
-            try
-            {
-                await _configService?.ExportSettingsAsync(filePath);
-                _notificationService?.ShowSuccess("Settings exported successfully");
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogError(ex, "Error exporting settings");
-                await _dialogService?.ShowErrorAsync("Export Error", $"Failed to export settings: {ex.Message}");
-            }
-        }
-    }
-
-    [RelayCommand]
-    private async Task ImportSettings()
-    {
-        _logger?.LogInformation("Importing settings");
-        
-        var filePath = await _dialogService?.ShowOpenFileDialogAsync(
-            "Import Settings",
-            new[] { "json" }
-        );
-
-        if (!string.IsNullOrEmpty(filePath))
-        {
-            try
-            {
-                await _configService?.ImportSettingsAsync(filePath);
-                LoadRecentFiles();
-                LoadThemePreference();
-                _notificationService?.ShowSuccess("Settings imported successfully");
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogError(ex, "Error importing settings");
-                await _dialogService?.ShowErrorAsync("Import Error", $"Failed to import settings: {ex.Message}");
-            }
-        }
-    }
-
-    [RelayCommand]
-    private async Task ResetSettings()
-    {
-        _logger?.LogInformation("Resetting settings");
-        
-        var confirmed = _dialogService != null ? await _dialogService.ShowConfirmationAsync(
-            "Reset Settings",
-            "Are you sure you want to reset all settings to default values? This cannot be undone."
-        ) : false;
-
-        if (confirmed)
-        {
-            await _configService?.ResetToDefaultsAsync();
-            LoadRecentFiles();
-            LoadThemePreference();
-            _notificationService?.ShowInformation("Settings reset to defaults");
+            await _dialogService.ShowInformationAsync("About", aboutMessage);
         }
     }
 
     [RelayCommand]
     private void Minimize()
     {
-        _logger?.LogInformation("Minimizing window");
         if (Window != null)
         {
             Window.WindowState = Avalonia.Controls.WindowState.Minimized;
@@ -353,36 +181,17 @@ All rights reserved.";
     [RelayCommand]
     private async Task Close()
     {
-        _logger?.LogInformation("Closing application");
-        
-        var confirmed = _dialogService != null ? await _dialogService.ShowConfirmationAsync(
+        var confirmed = _dialogService == null || await _dialogService.ShowConfirmationAsync(
             "Exit Application",
-            "Are you sure you want to exit?"
-        ) : false;
+            "Are you sure you want to exit?");
 
         if (confirmed)
         {
-            // Save settings before closing
-            await _configService?.SaveSettingsAsync();
-            _logger?.LogInformation("Application closing - settings saved");
-            
+            if (_configService != null)
+            {
+                await _configService.SaveSettingsAsync();
+            }
             Window?.Close();
-        }
-    }
-
-    [RelayCommand]
-    private void ReturnToFileSelectionCommand()
-    {
-        try
-        {
-            System.Diagnostics.Debug.WriteLine("ReturnToFileSelectionCommand called directly");
-            StatusMessage = "Button clicked! Testing direct command...";
-            System.Diagnostics.Debug.WriteLine("Direct command executed successfully");
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine($"Error in ReturnToFileSelectionCommand: {ex.Message}");
-            StatusMessage = "Error in button command";
         }
     }
 
@@ -390,39 +199,38 @@ All rights reserved.";
     {
         StatusMessage = $"File selected: {System.IO.Path.GetFileName(filePath)}";
         ConfigurationViewModel.SelectedFilePath = filePath;
-        
-        // Add to recent files
+        // Propagate user-specified output & report names from FileSelectionView!
+        ConfigurationViewModel.OutputFileName = FileSelectionViewModel.OutputFileName;
+        ConfigurationViewModel.ReportFileName = FileSelectionViewModel.ReportFileName;
+
         _configService?.AddRecentFile(filePath);
         LoadRecentFiles();
-        
-        // Auto-switch to configuration view
+
         SetCurrentView(ConfigurationViewModel);
-        
         _notificationService?.ShowSuccess($"Loaded: {System.IO.Path.GetFileName(filePath)}");
     }
 
     private void OnObfuscationStarted()
     {
         StatusMessage = "Obfuscation in progress...";
-        SetCurrentView(ResultsViewModel); // Switch to results view
+        ResultsViewModel.ResetForNewRun();
+        SetCurrentView(ResultsViewModel);
         _notificationService?.ShowInformation("Obfuscation started");
-        
-        // Initialize progress
-        ResultsViewModel.UpdateProgress(0, "Starting obfuscation...", "Preparing to obfuscate your code");
     }
 
-    private void OnObfuscationCompleted(bool success)
+    private void OnObfuscationFinished(ObfuscationResult result)
     {
-        if (success)
+        ResultsViewModel.ShowResult(result);
+
+        if (result.Success)
         {
-            StatusMessage = "✅ Obfuscation completed successfully!";
-            _notificationService?.ShowSuccess("Obfuscation completed successfully!");
-            ResultsViewModel.CompleteObfuscation();
+            StatusMessage = "Obfuscation completed successfully";
+            _notificationService?.ShowSuccess("Obfuscation completed successfully");
         }
         else
         {
-            StatusMessage = "❌ Obfuscation failed";
-            _notificationService?.ShowError("Obfuscation failed. Check logs for details.");
+            StatusMessage = "Obfuscation failed — see details below";
+            _notificationService?.ShowError(result.ErrorMessage ?? "Obfuscation failed");
         }
     }
 
@@ -431,44 +239,22 @@ All rights reserved.";
         ResultsViewModel.UpdateProgress(progressData.progress, progressData.text, progressData.details);
     }
 
+    private void OnErrorOccurred(string error)
+    {
+        _logger?.LogError("Obfuscation error: {Error}", error);
+        StatusMessage = $"Error: {error}";
+    }
+
     public void ReturnToFileSelection()
     {
-        try
-        {
-            System.Diagnostics.Debug.WriteLine("ReturnToFileSelection called");
-            StatusMessage = "Returning to file selection...";
-            
-            // Switch back to file selection view
-            SetCurrentView(FileSelectionViewModel);
-            
-            // Show notification
-            _notificationService?.ShowInformation("Returned to file selection. You can now select another file.");
-            
-            System.Diagnostics.Debug.WriteLine("ReturnToFileSelection completed successfully");
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine($"Error in ReturnToFileSelection: {ex.Message}");
-            _logger?.LogError(ex, "Error in ReturnToFileSelection");
-            StatusMessage = "Error returning to file selection";
-        }
+        StatusMessage = "Ready";
+        SetCurrentView(FileSelectionViewModel);
+        _notificationService?.ShowInformation("Returned to file selection");
     }
 
     private void OnNotificationShown(object? sender, NotificationEventArgs e)
     {
-        var icon = e.Type switch
-        {
-            NotificationType.Success => "✓",
-            NotificationType.Information => "ℹ",
-            NotificationType.Warning => "⚠",
-            NotificationType.Error => "✗",
-            _ => ""
-        };
-
-        var notification = $"{icon} {e.Message}";
-        Notifications.Insert(0, notification);
-        
-        // Keep only last 10 notifications
+        Notifications.Insert(0, $"[{e.Type}] {e.Message}");
         while (Notifications.Count > 10)
         {
             Notifications.RemoveAt(Notifications.Count - 1);
@@ -491,56 +277,29 @@ All rights reserved.";
         {
             IsDarkTheme = _configService.Settings.Application.Theme == "Dark";
             ThemeButtonText = IsDarkTheme ? "Light" : "Dark";
-            
-            // Apply theme
-            if (Application.Current != null)
-            {
-                Application.Current.RequestedThemeVariant = IsDarkTheme 
-                    ? Avalonia.Styling.ThemeVariant.Dark 
-                    : Avalonia.Styling.ThemeVariant.Light;
-            }
         }
     }
 
     private void SetCurrentView(object viewModel)
     {
-        try
+        if (viewModel == FileSelectionViewModel)
         {
-            System.Diagnostics.Debug.WriteLine($"SetCurrentView called with: {viewModel.GetType().Name}");
-            
-            // Create views only once and reuse them
-            if (viewModel == FileSelectionViewModel)
-            {
-                _fileSelectionView ??= new FileSelectionView { DataContext = FileSelectionViewModel };
-                CurrentView = _fileSelectionView;
-            }
-            else if (viewModel == ConfigurationViewModel)
-            {
-                _configurationView ??= new ConfigurationView { DataContext = ConfigurationViewModel };
-                CurrentView = _configurationView;
-            }
-            else if (viewModel == ResultsViewModel)
-            {
-                _resultsView ??= new ResultsView { DataContext = ResultsViewModel };
-                CurrentView = _resultsView;
-            }
-            else
-            {
-                _fileSelectionView ??= new FileSelectionView { DataContext = FileSelectionViewModel };
-                CurrentView = _fileSelectionView;
-            }
-            
-            // Update visibility properties
-            IsFileSelectionVisible = viewModel == FileSelectionViewModel;
-            IsConfigurationVisible = viewModel == ConfigurationViewModel;
-            IsResultsVisible = viewModel == ResultsViewModel;
-            
-            System.Diagnostics.Debug.WriteLine($"SetCurrentView completed successfully");
+            _fileSelectionView ??= new FileSelectionView { DataContext = FileSelectionViewModel };
+            CurrentView = _fileSelectionView;
         }
-        catch (Exception ex)
+        else if (viewModel == ConfigurationViewModel)
         {
-            System.Diagnostics.Debug.WriteLine($"Error in SetCurrentView: {ex.Message}");
-            throw;
+            _configurationView ??= new ConfigurationView { DataContext = ConfigurationViewModel };
+            CurrentView = _configurationView;
         }
+        else if (viewModel == ResultsViewModel)
+        {
+            _resultsView ??= new ResultsView { DataContext = ResultsViewModel };
+            CurrentView = _resultsView;
+        }
+
+        IsFileSelectionVisible = viewModel == FileSelectionViewModel;
+        IsConfigurationVisible = viewModel == ConfigurationViewModel;
+        IsResultsVisible = viewModel == ResultsViewModel;
     }
 }

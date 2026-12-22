@@ -1,0 +1,17 @@
+FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+WORKDIR /src
+
+COPY src/LLVMObfuscator.Core/LLVMObfuscator.Core.csproj src/LLVMObfuscator.Core/
+COPY src/LLVMObfuscator.Api/LLVMObfuscator.Api.csproj src/LLVMObfuscator.Api/
+RUN dotnet restore src/LLVMObfuscator.Api/LLVMObfuscator.Api.csproj
+
+COPY src/LLVMObfuscator.Core src/LLVMObfuscator.Core
+COPY src/LLVMObfuscator.Api src/LLVMObfuscator.Api
+RUN dotnet publish src/LLVMObfuscator.Api/LLVMObfuscator.Api.csproj -c Release -o /app/publish --no-restore
+
+FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime
+WORKDIR /app
+COPY --from=build /app/publish .
+ENV ASPNETCORE_URLS=http://+:5080
+EXPOSE 5080
+ENTRYPOINT ["dotnet", "LLVMObfuscator.Api.dll"]

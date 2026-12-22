@@ -1,0 +1,91 @@
+{
+  "SchemaVersion": "1.0",
+  "ModuleName": "source.py",
+  "TargetTriple": "x86_64-unknown-linux-gnu",
+  "InputFile": "token_verifier.py",
+  "OutputFile": "token_verifier_obfuscated.ll",
+  "Seed": 12345,
+  "ElapsedMs": 0,
+  "VerificationPassed": true,
+  "VerificationError": "",
+  "Before": {
+    "Functions": 2,
+    "BasicBlocks": 9,
+    "Edges": 9,
+    "Instructions": 51,
+    "Globals": 0,
+    "StringGlobals": 0,
+    "CyclomaticComplexity": 4,
+    "OpcodeCounts": {
+      "alloca": 6,
+      "store": 9,
+      "br": 7,
+      "load": 13,
+      "icmp": 3,
+      "and": 1,
+      "mul": 1,
+      "add": 4,
+      "xor": 1,
+      "sub": 1,
+      "shl": 1,
+      "ret": 2,
+      "call": 1,
+      "srem": 1
+    }
+  },
+  "After": {
+    "Functions": 2,
+    "BasicBlocks": 9,
+    "Edges": 9,
+    "Instructions": 51,
+    "Globals": 0,
+    "StringGlobals": 0,
+    "CyclomaticComplexity": 4,
+    "OpcodeCounts": {
+      "alloca": 6,
+      "store": 9,
+      "br": 7,
+      "load": 13,
+      "icmp": 3,
+      "and": 1,
+      "mul": 1,
+      "add": 4,
+      "xor": 1,
+      "sub": 1,
+      "shl": 1,
+      "ret": 2,
+      "call": 1,
+      "srem": 1
+    }
+  },
+  "Transformations": {
+    "CyclesCompleted": 0,
+    "ControlFlowObfuscations": 0,
+    "StringEncryptions": 0,
+    "BogusInstructions": 0,
+    "FakeLoops": 0,
+    "InstructionSubstitutions": 0,
+    "FlattenedFunctions": 0,
+    "MbaTransformations": 0,
+    "IndirectCalls": 0,
+    "ObfuscatedConstants": 0,
+    "AntiDebugChecks": 0,
+    "AntiAnalysisChecks": 0,
+    "VirtualizedFunctions": 0,
+    "PolymorphicVariants": 0,
+    "MetamorphicTransformations": 0,
+    "DynamicObfuscations": 0
+  },
+  "Warnings": [
+    "Native C\u002B\u002B LLVM obfuscation engine is not built on this server yet.",
+    "Real static IR validation, CFG extraction, opcode histogram, and downloads executed successfully.",
+    "To run live C\u002B\u002B obfuscation passes, build docker/Dockerfile.engine (LLVM 21) and restart with Docker available."
+  ],
+  "SkippedPasses": [
+    "cf: native engine unavailable on host",
+    "str: native engine unavailable on host",
+    "bogus: native engine unavailable on host",
+    "loops: native engine unavailable on host",
+    "subs: native engine unavailable on host"
+  ]
+}

@@ -1,14 +1,9 @@
 using System;
-using System.Collections.ObjectModel;
-using System.ComponentModel;
 using System.IO;
-using System.Linq;
-using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
-using System.Windows.Input;
 using Avalonia;
-using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Platform.Storage;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -20,6 +15,7 @@ namespace LLVMObfuscatorAvalonia.ViewModels;
 public partial class FileSelectionViewModel : ObservableObject
 {
     private readonly IDialogService? _dialogService;
+    private readonly long _maxFileSizeBytes;
 
     [ObservableProperty]
     private string _selectedFilePath = "";
@@ -31,7 +27,7 @@ public partial class FileSelectionViewModel : ObservableObject
     private string _fileInfoText = "Supported: .ll (LLVM IR), .bc (LLVM Bitcode) files • Max size: 50MB";
 
     [ObservableProperty]
-    private bool _isFileSelected = false;
+    private bool _isFileSelected;
 
     [ObservableProperty]
     private string _outputFileName = "obfuscated_output.ll";
@@ -39,24 +35,18 @@ public partial class FileSelectionViewModel : ObservableObject
     [ObservableProperty]
     private string _reportFileName = "obfuscation_report.txt";
 
-    public ObservableCollection<ObfuscationOption> ObfuscationOptions { get; } = new();
-    public ObservableCollection<PresetOption> PresetOptions { get; } = new();
-
     public event EventHandler<string>? FileSelected;
 
     public FileSelectionViewModel()
+        : this(Program.ServiceProvider?.GetService<IDialogService>(), 50L * 1024 * 1024)
     {
-        // Fallback constructor for design-time
-        _dialogService = Program.ServiceProvider?.GetService<IDialogService>();
-        InitializeObfuscationOptions();
-        InitializePresetOptions();
     }
 
-    public FileSelectionViewModel(IDialogService dialogService)
+    public FileSelectionViewModel(IDialogService? dialogService, long maxFileSizeBytes = 50L * 1024 * 1024)
     {
-        _dialogService = dialogService ?? throw new ArgumentNullException(nameof(dialogService));
-        InitializeObfuscationOptions();
-        InitializePresetOptions();
+        _dialogService = dialogService;
+        _maxFileSizeBytes = maxFileSizeBytes > 0 ? maxFileSizeBytes : 50L * 1024 * 1024;
+        FileInfoText = $"Supported: .ll (LLVM IR), .bc (LLVM Bitcode) files • Max size: {FormatFileSize(_maxFileSizeBytes)}";
     }
 
     [RelayCommand]
@@ -65,18 +55,15 @@ public partial class FileSelectionViewModel : ObservableObject
         try
         {
             string? filePath = null;
-            
+
             if (_dialogService != null)
             {
-                // Use the dialog service if available
                 filePath = await _dialogService.ShowOpenFileDialogAsync(
-                    "Select LLVM IR File", 
-                    new[] { "ll", "bc" }
-                );
+                    "Select LLVM IR File",
+                    new[] { "ll", "bc" });
             }
             else
             {
-                // Fallback to direct file picker
                 var topLevel = GetTopLevel();
                 if (topLevel?.StorageProvider is not { } storageProvider)
                 {
@@ -97,17 +84,15 @@ public partial class FileSelectionViewModel : ObservableObject
                     }
                 };
 
-                var options = new FilePickerOpenOptions
+                var files = await storageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
                 {
                     Title = "Select LLVM IR File",
                     AllowMultiple = false,
                     FileTypeFilter = fileTypes
-                };
-
-                var files = await storageProvider.OpenFilePickerAsync(options);
+                });
                 filePath = files.Count > 0 ? files[0].Path.LocalPath : null;
             }
-            
+
             if (!string.IsNullOrEmpty(filePath))
             {
                 await LoadFile(filePath);
@@ -128,79 +113,45 @@ public partial class FileSelectionViewModel : ObservableObject
         return null;
     }
 
-    [RelayCommand]
-    private void ApplyPreset(string presetName)
+    public Task LoadFile(string filePath)
     {
-        var preset = PresetOptions.FirstOrDefault(p => p.Name == presetName);
-        if (preset == null) return;
-
-        foreach (var option in ObfuscationOptions)
-        {
-            option.IsEnabled = preset.Options.Contains(option.Name);
-        }
-    }
-
-    public async Task LoadFile(string filePath)
-    {
-        if (!File.Exists(filePath)) 
+        if (!File.Exists(filePath))
         {
             FileStatusText = "File not found";
-            return;
+            IsFileSelected = false;
+            return Task.CompletedTask;
         }
 
-        // Validate file extension
         var extension = Path.GetExtension(filePath).ToLowerInvariant();
         if (extension != ".ll" && extension != ".bc")
         {
-            FileStatusText = "❌ Invalid file type";
+            FileStatusText = "Invalid file type";
             FileInfoText = "Only .ll (LLVM IR) and .bc (LLVM Bitcode) files are supported";
             IsFileSelected = false;
-            return;
+            return Task.CompletedTask;
+        }
+
+        var fileInfo = new FileInfo(filePath);
+        if (fileInfo.Length > _maxFileSizeBytes)
+        {
+            FileStatusText = "File too large";
+            FileInfoText = $"File size ({FormatFileSize(fileInfo.Length)}) exceeds limit ({FormatFileSize(_maxFileSizeBytes)})";
+            IsFileSelected = false;
+            return Task.CompletedTask;
         }
 
         SelectedFilePath = filePath;
-        var fileInfo = new FileInfo(filePath);
-        
-        FileStatusText = $"✓ {fileInfo.Name}";
+        FileStatusText = $"Selected: {fileInfo.Name}";
         FileInfoText = $"Size: {FormatFileSize(fileInfo.Length)} • Modified: {fileInfo.LastWriteTime:yyyy-MM-dd}";
         IsFileSelected = true;
 
-        // Update output filename based on input
         var inputName = Path.GetFileNameWithoutExtension(filePath);
         var inputExt = Path.GetExtension(filePath);
         OutputFileName = $"{inputName}_obfuscated{inputExt}";
         ReportFileName = $"{inputName}_report.txt";
 
         FileSelected?.Invoke(this, filePath);
-        
-        // Add await to satisfy async pattern
-        await Task.CompletedTask;
-    }
-
-    private void InitializeObfuscationOptions()
-    {
-        ObfuscationOptions.Clear();
-        ObfuscationOptions.Add(new ObfuscationOption("Control Flow Obfuscation", true));
-        ObfuscationOptions.Add(new ObfuscationOption("String Encryption", true));
-        ObfuscationOptions.Add(new ObfuscationOption("Bogus Code Insertion", false));
-        ObfuscationOptions.Add(new ObfuscationOption("Fake Loop Insertion", false));
-        ObfuscationOptions.Add(new ObfuscationOption("Instruction Substitution", false));
-        ObfuscationOptions.Add(new ObfuscationOption("Control Flow Flattening", false));
-        ObfuscationOptions.Add(new ObfuscationOption("Mixed Boolean Arithmetic", false));
-        ObfuscationOptions.Add(new ObfuscationOption("Code Virtualization", false));
-    }
-
-    private void InitializePresetOptions()
-    {
-        PresetOptions.Clear();
-        PresetOptions.Add(new PresetOption("Basic", "Light protection\nMinimal overhead", 
-            new[] { "Control Flow Obfuscation", "String Encryption" }));
-        PresetOptions.Add(new PresetOption("Standard", "Balanced security\nRecommended", 
-            new[] { "Control Flow Obfuscation", "String Encryption", "Bogus Code Insertion", "Fake Loop Insertion" }));
-        PresetOptions.Add(new PresetOption("Aggressive", "Maximum security\nHigher overhead", 
-            ObfuscationOptions.Select(o => o.Name).ToArray()));
-        PresetOptions.Add(new PresetOption("Custom", "Manual selection\nFull control", 
-            Array.Empty<string>()));
+        return Task.CompletedTask;
     }
 
     private static string FormatFileSize(long bytes)
@@ -211,7 +162,7 @@ public partial class FileSelectionViewModel : ObservableObject
         while (len >= 1024 && order < sizes.Length - 1)
         {
             order++;
-            len = len / 1024;
+            len /= 1024;
         }
         return $"{len:0.##} {sizes[order]}";
     }

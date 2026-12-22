@@ -1,214 +1,143 @@
-<h1 align="center">LLVM Obfuscator GUI</h1>
+# LLVM Obfuscator Platform (Desktop, CLI & Multi-Language Web)
 
-<p align="center">
-A modern desktop application for LLVM IR code obfuscation built with <b>Avalonia UI</b>.
-<br>
-Featuring advanced LLVM passes, a modern MVVM-based interface, and an intuitive workflow for applying code obfuscation techniques.
-</p>
-
-<p align="center">
-  <img src="https://img.shields.io/github/stars/atherr977/LLVM-Obfuscator?style=for-the-badge">
-  <img src="https://img.shields.io/github/forks/atherr977/LLVM-Obfuscator?style=for-the-badge">
-  <img src="https://img.shields.io/github/issues/atherr977/LLVM-Obfuscator?style=for-the-badge">
-</p>
-
-A modern, professional desktop application for LLVM code obfuscation built with Avalonia UI. This tool provides an intuitive graphical interface for applying various obfuscation techniques to LLVM IR code.
-
-![LLVM Obfuscator GUI](https://img.shields.io/badge/Platform-Windows-blue)
-![.NET](https://img.shields.io/badge/.NET-8.0-purple)
-![Avalonia UI](https://img.shields.io/badge/UI-Avalonia-green)
-![License](https://img.shields.io/badge/License-MIT-yellow)
-
-## ✨ Features
-
-- **🎯 Modern UI**: Clean, professional interface built with Avalonia UI
-- **📁 File Selection**: Easy file browsing with drag-and-drop support
-- **⚙️ Configuration**: Multiple obfuscation presets and custom options
-- **📊 Results Display**: Clear visualization of obfuscation metrics
-- **🔄 Workflow**: Seamless navigation between steps
-- **💾 Export**: Download obfuscated files and reports
-- **🚀 Performance**: Optimized for large codebases
-
-## 🖼️ Screenshots
-<img width="743" height="729" alt="Screenshot 2025-10-02 213630" src="https://github.com/user-attachments/assets/960e0581-3640-4906-aa3d-0bfa9af56e09" />
-
-### File Selection
-Clean file selection interface with drag-and-drop support.
-
-### Configuration
-
-Multiple obfuscation presets:
-- **Basic**: Light obfuscation for performance
-- **Standard**: Balanced obfuscation
-- **Advanced**: Maximum obfuscation
-- **Custom**: User-defined settings
-
-### Results
-Professional results display with metrics and download options.
-
-## 🚀 Quick Start
-
-### Prerequisites
-- Windows 10/11 (x64)
-- .NET 8.0 Runtime (included in self-contained build)
-
-### Installation
-1. Download the latest release from the [Releases](https://github.com/atherr977/LLVM-Obfuscator/releases) page
-2. Extract `LLVMObfuscator.exe` to your desired location
-3. Run the executable
-
-### Usage
-1. **Select File**: Choose your LLVM IR file (.ll) or bitcode file (.bc)
-2. **Configure**: Select a preset or customize obfuscation settings
-3. **Process**: Click "Start Obfuscation" to begin processing
-4. **Download**: Review results and download obfuscated files
-
-## 🛠️ Development
-
-### Building from Source
-
-#### Prerequisites
-- .NET 8.0 SDK
-- Visual Studio 2022 or VS Code
-
-#### Build Steps
-```bash
-# Clone the repository
-git clone https://github.com/atherr977/LLVM-Obfuscator.git
-cd llvm-obfuscator
-
-# Restore dependencies
-dotnet restore
-
-# Build the application
-dotnet build --configuration Release
-
-# Run the application
-dotnet run --project LLVMObfuscator
-```
-
-#### Creating Release Build
-```bash
-# Use the provided build script
-./build.bat
-
-# Or manually publish
-dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
-```
-
-## 📋 Obfuscation Techniques
-
-The application supports various obfuscation techniques:
-
-- **Control Flow Flattening**: Restructures program flow
-- **Function Inlining**: Inlines function calls
-- **Dead Code Insertion**: Adds non-functional code
-- **String Encryption**: Encrypts string literals
-- **Variable Substitution**: Replaces variable names
-- **Instruction Substitution**: Replaces instructions with equivalents
-- **Bogus Control Flow**: Adds fake control flow
-- **Function Splitting**: Splits functions into multiple parts
-
-## 🎨 UI Features
-
-- **Modern Design**: Clean, professional interface
-- **Responsive Layout**: Adapts to different screen sizes
-- **Dark/Light Theme**: Automatic theme detection
-- **Accessibility**: Full keyboard navigation support
-- **Progress Tracking**: Real-time progress updates
-- **Error Handling**: Comprehensive error reporting
-
-## 📁 Project Structure
-
-```
-gui/
-├── LLVMObfuscator/          # Main application
-│   ├── Views/                       # UI views (XAML)
-│   ├── ViewModels/                  # MVVM view models
-│   ├── Services/                    # Business logic services
-│   ├── Models/                      # Data models
-│   └── Resources/                   # Assets and resources
-├── build-avalonia.bat               # Build script
-└── README.md                        # This file
-```
-
-## 🔧 Configuration
-
-### Obfuscation Presets
-
-| Preset | Description | Use Case |
-|--------|-------------|----------|
-| **Basic** | Light obfuscation | Performance-critical applications |
-| **Standard** | Balanced approach | General-purpose obfuscation |
-| **Advanced** | Maximum protection | High-security requirements |
-| **Custom** | User-defined | Specific requirements |
-
-### Supported File Formats
-- LLVM IR files (`.ll`)
-- LLVM Bitcode files (`.bc`)
-- Clang-generated files
-
-## 🐛 Troubleshooting
-
-### Common Issues
-
-**Application won't start**
-- Ensure you have .NET 8.0 Runtime installed
-- Check Windows version compatibility (Windows 10/11 required)
-
-**File processing fails**
-- Verify file format (must be valid LLVM IR or bitcode)
-- Check file permissions
-- Ensure sufficient disk space
-
-**Performance issues**
-- Close other applications to free memory
-- Use Basic preset for large files
-- Consider splitting large files
-
-## 🤝 Contributing
-
-We welcome contributions! Please see our [Contributing Guidelines](CONTRIBUTING.md) for details.
-
-### Development Setup
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Add tests if applicable
-5. Submit a pull request
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 🙏 Acknowledgments
-
-- [Avalonia UI](https://avaloniaui.net/) - Cross-platform UI framework
-- [LLVM Project](https://llvm.org/) - Compiler infrastructure
-- [Community Toolkit MVVM](https://github.com/CommunityToolkit/dotnet) - MVVM helpers
-
-## 📞 Support
-
-- **Issues**: [GitHub Issues](https://github.com/atherr977/LLVM-Obfuscator/issues)
-- **Discussions**: [GitHub Discussions](https://github.com/atherr977/LLVM-Obfuscator/discussions)
-- **Email**: atherr977@gmail.com
-
-## 🔄 Changelog
-
-### Version 4.0.0 (Latest)
-- ✨ Complete UI redesign with Avalonia
-- 🎯 Professional interface with modern design
-- 🔧 Improved obfuscation engine
-- 📊 Enhanced results visualization
-- 🚀 Better performance and stability
-- 🐛 Fixed various UI issues
-
-### Previous Versions
-- Version 3.x: WinForms-based GUI
-- Version 2.x: Command-line interface
-- Version 1.x: Initial release
+A modular, verifiable LLVM IR code obfuscation and static analysis platform featuring **two unified input workflows**—direct LLVM IR/Bitcode upload **and** automatic multi-language source-to-LLVM compilation—powered by a shared `.NET 8` core library, an `ASP.NET Core` backend, a `Next.js` web workspace, an `Avalonia UI 11` desktop app, and a `C++17 / LLVM 21` obfuscation engine.
 
 ---
 
-Designed, developed, and maintained by **Athar Ashraf** <br>
-⭐ If you found this project useful, consider giving it a star.
+## Architecture
+
+```text
+Option A: Direct LLVM IR Upload (.ll / .bc)
+  └─► IR Validation ──────────────────────────┐
+                                               ▼
+Option B: Source Code Upload                  Shared LLVM Obfuscator Engine
+  └─► Language Detection ─► Compiler Adapter ─► (llvm-obfuscator + LLVM 21)
+        ├─ C / Obj-C   → Clang                    │
+        ├─ C++ / ObjC++→ Clang++                  ▼
+        ├─ Python      → Static AST (py_to_ll.py) Post-Obfuscation IR Verification
+        ├─ Rust        → rustc --emit=llvm-ir     │
+        ├─ CUDA        → Clang CUDA (exp.)        ▼
+        └─ Fortran     → Flang (exp.)          Metrics JSON, IR Diff, CFG & Downloads
+```
+
+Both workflows share the exact same:
+- **`src/LLVMObfuscator.Core/`** — Language registry, pass catalog, FluentValidation rules, DTOs, static LLVM IR analyzer, and CFG graph extractor.
+- **`src/LLVMObfuscator.Api/`** — Async REST + SSE API, pluggable `CompilerAdapterService`, UUID-isolated job storage, TTL cleanup, and Docker/local engine execution.
+- **`include/` + `src/ObfuscationPass.cpp` + `tools/llvm-obfuscator.cpp`** — C++17 LLVM 21 transformation engine with `--metrics-json`, `--seed`, `--functions`, `.bc` bitcode output (`WriteBitcodeToFile`), and `llvm::verifyModule`.
+
+---
+
+## Supported Input Languages
+
+| Language | Extensions | Compiler Adapter | Support Level | Notes |
+|---|---|---|---|---|
+| **LLVM IR / Bitcode** | `.ll`, `.bc` | Direct Upload | **Full** | Validates `.bc` magic bytes (`BC\xC0\xDE`) & IR text. |
+| **C** | `.c` | `Clang` | **Full** | `clang -S -emit-llvm -O0 -Xclang -disable-O0-optnone` |
+| **C++** | `.cpp`, `.cc`, `.cxx` | `Clang++` | **Full** | `clang++ -S -emit-llvm -O0 -std=c++17` |
+| **Python** | `.py` | `tools/py_to_ll.py` | **Subset (Safe Static)** | Pure stdlib `ast.parse` → LLVM IR (**zero code execution / no imports**). Supports `int`, `bool`, `float`, arithmetic, bitwise, `if/elif/else`, `while`, `for i in range(...)`, and local function calls. |
+| **Rust** | `.rs` | `rustc` | **Toolchain Required** | `rustc --emit=llvm-ir --crate-type=lib` when installed. |
+| **Objective-C** | `.m` | `Clang (ObjC)` | **Toolchain Required** | Requires ObjC runtime headers. |
+| **Objective-C++** | `.mm` | `Clang++ (ObjC++)` | **Toolchain Required** | Requires ObjC runtime headers. |
+| **CUDA C/C++** | `.cu` | `Clang CUDA` | **Experimental** | Device-only IR emission; requires CUDA Toolkit. |
+| **Fortran** | `.f`, `.f90`, `.f95` | `Flang` | **Experimental** | Requires `flang` / `flang-new`. |
+
+---
+
+## Obfuscation Passes
+
+| Pass | Flag | Status |
+|---|---|---|
+| Control Flow Obfuscation (Opaque Predicates) | `--cf` | Verified (Stage 1) |
+| String Encryption (per-string random XOR + loop ctor) | `--str` | Verified (Stage 1) |
+| Bogus Code Insertion (initialized volatile entry allocas) | `--bogus` | Verified (Stage 1) |
+| Fake Loop Insertion (PHI-safe) | `--loops` | Verified (Stage 1) |
+| Instruction Substitution (`add`/`sub`/`xor`/`and`/`or`) | `--subs` | Verified (Stage 1) |
+| Control Flow Flattening (`reg2mem` + randomized switch) | `--flatten` | Verified (Stage 1) |
+| Mixed Boolean Arithmetic (MBA) | `--mba` | Verified (Stage 1) |
+| Indirect Function Calls | `--indirect` | Verified (Stage 1) |
+| Safe Constant Obfuscation | `--const-obf` | Verified (Stage 1) |
+| Anti-Debugging (`IsDebuggerPresent`) | `--anti-debug` | Windows-only (stub on Linux) |
+| Anti-Tamper, Virtualization, Polymorphic, Anti-Analysis, Metamorphic, Dynamic | Various | **Quarantined** (disabled in Stage 1 to guarantee valid IR) |
+
+---
+
+## Security Model
+
+- **Zero execution of uploaded code:** C, C++, Rust, and Python uploads are only *compiled statically* to LLVM IR—never executed.
+- **No shell interpolation:** All compiler and engine invocations use `ProcessStartInfo.ArgumentList` / `llvm::sys::ExecuteAndWait`.
+- **UUID-isolated storage:** User filenames never touch the filesystem; downloads return `application/octet-stream` with `X-Content-Type-Options: nosniff`.
+- **Hard limits & cleanup:** File-size limits, compiler/engine timeouts, rate limiting, and scheduled TTL purging.
+- **Docker sandbox (`docker/Dockerfile.engine`):** Non-root user, `--network=none`, `--read-only`, `--cap-drop=ALL`, `--cpus=1`, `--memory=1g`, `--pids-limit=64`.
+
+---
+
+## Local Development
+
+### 1. Start the Backend API (`.NET 8` / rolls forward on `.NET 10`)
+```bash
+dotnet run --project src/LLVMObfuscator.Api/LLVMObfuscator.Api.csproj -c Release --urls http://localhost:5080
+```
+Swagger UI: `http://localhost:5080/swagger`
+
+### 2. Start the Next.js Web Frontend
+```bash
+cd web
+npm install
+npm run dev
+```
+Web UI: `http://localhost:3000`
+
+### 3. Build the C++ Native Engine (Requires LLVM 21 Dev SDK)
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+### 4. Avalonia Desktop GUI
+```bash
+cd gui/LLVMObfuscator
+dotnet build -c Release
+dotnet run
+```
+
+---
+
+## Automated Tests
+
+```bash
+# Web API + multi-language compiler adapter integration tests (13 test cases)
+python tests/test_web_platform.py --base-url http://localhost:5080
+
+# Native C++ engine regression tests (requires compiled llvm-obfuscator binary)
+python tests/run_engine_tests.py --obfuscator build/bin/llvm-obfuscator
+```
+
+---
+
+## Docker & Free Cloud Deployment
+
+### Local Full Stack
+```bash
+docker compose up --build
+```
+
+### Free Public Deployment (Vercel + Render Blueprint)
+1. **Push this repository to GitHub** (`https://github.com/atherr977/LLVM-Obfuscator`).
+2. **Backend (Render Free Docker Web Service):**
+   - Go to Render → **New → Blueprint** and select the repo (`render.yaml` is already configured).
+   - It builds `docker/Dockerfile.backend-allinone` containing the real **C++17 LLVM 21 `llvm-obfuscator` binary**, `clang-21`, `clang++-21`, `python3` + `tools/py_to_ll.py`, and the `ASP.NET Core 8` API running as non-root on port `10000` (configured for Render's 512 MB RAM free tier with `MaxConcurrentJobs=1`).
+   - Set `Cors__AllowedOrigins__0` to your Vercel HTTPS URL after Step 3.
+3. **Frontend (Vercel Hobby Free Tier):**
+   - Import the repo in Vercel with **Root Directory:** `web` (`web/vercel.json` is preconfigured).
+   - Set environment variable `NEXT_PUBLIC_API_URL` to your Render HTTPS URL (e.g., `https://llvm-obfuscator-api.onrender.com`).
+   - Deploy.
+
+### Known Free-Tier & Host Limitations
+- **Render Free Tier:** 512 MB RAM, sleeps after 15 minutes of inactivity (~1 minute cold start), ephemeral filesystem, and no Docker-in-Docker. Because of that, the cloud image runs the non-root native binary inside the single Render container rather than spawning nested containers.
+- **This Local Windows Host:** `C:\Program Files\LLVM` provides Clang/Clang++ 21.1.0 runtime binaries without C++ LLVM dev headers (`LLVMConfig.cmake`), so the local API currently runs in **honest `analyzer-only` mode** for obfuscation passes while **fully compiling C, C++, and Python to real LLVM IR**. Building `docker/Dockerfile.backend-allinone` (or installing `llvm-21-dev` on Linux/WSL) activates live C++ obfuscation passes.
+- **GitHub / Cloud Auth:** This workspace snapshot has no `.git` metadata and no authenticated `gh` / `vercel` / `render` CLI tokens, so pushing and cloud authorization must be performed with your own accounts.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

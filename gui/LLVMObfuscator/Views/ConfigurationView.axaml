@@ -3,7 +3,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:LLVMObfuscatorAvalonia.ViewModels"
-             mc:Ignorable="d" d:DesignWidth="1200" d:DesignHeight="600"
+             mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="700"
              x:Class="LLVMObfuscatorAvalonia.Views.ConfigurationView"
              x:DataType="vm:ConfigurationViewModel"
              x:Name="ConfigView">
@@ -13,21 +13,20 @@
     </Design.DataContext>
 
     <ScrollViewer>
-        <StackPanel Margin="30" Spacing="30">
-            
+        <StackPanel Margin="30" Spacing="20">
+
             <!-- Title -->
-            <StackPanel Spacing="10">
-                <TextBlock Text="⚙️ Configure Obfuscation Settings" 
+            <StackPanel Spacing="6">
+                <TextBlock Text="Configure Obfuscation Settings"
                            FontSize="24" FontWeight="Bold" />
-                <TextBlock Text="Select presets and customize obfuscation techniques" 
+                <TextBlock Text="Select a preset, customize verified passes, and configure deterministic parameters"
                            Classes="subtitle" />
             </StackPanel>
 
             <!-- Preset Selection Card -->
             <Border Classes="card">
-                <StackPanel Spacing="15">
-                    <TextBlock Text="Quick Presets:" FontSize="16" FontWeight="Bold" />
-                    
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Quick Presets" FontSize="16" FontWeight="Bold" />
                     <ItemsControl ItemsSource="{Binding PresetOptions}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
@@ -37,20 +36,14 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Button Classes="primary"
-                                        Width="120" Height="35"
-                                        FontSize="14"
-                                        FontWeight="SemiBold"
+                                        Width="140" Height="36"
+                                        FontSize="13" FontWeight="SemiBold"
                                         HorizontalContentAlignment="Center"
                                         Foreground="White"
-                                        Margin="5"
+                                        Margin="4"
                                         Command="{Binding #ConfigView.((vm:ConfigurationViewModel)DataContext).ApplyPresetCommand}"
                                         CommandParameter="{Binding}">
-                                    <Button.Content>
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                            <TextBlock Text="" Foreground="White" />
-                                            <TextBlock Text="{Binding Name}" Foreground="White" />
-                                        </StackPanel>
-                                    </Button.Content>
+                                    <TextBlock Text="{Binding Name}" Foreground="White" />
                                 </Button>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
@@ -60,9 +53,8 @@
 
             <!-- Obfuscation Techniques Card -->
             <Border Classes="card">
-                <StackPanel Spacing="15">
-                    <TextBlock Text="Obfuscation Techniques:" FontSize="16" FontWeight="Bold" />
-                    
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Obfuscation Passes (Quarantined broken stubs disabled)" FontSize="15" FontWeight="Bold" />
                     <ItemsControl ItemsSource="{Binding ObfuscationOptions}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
@@ -73,7 +65,7 @@
                             <DataTemplate>
                                 <CheckBox IsChecked="{Binding IsEnabled}"
                                           FontSize="13"
-                                          Margin="0,10"
+                                          Margin="0,6"
                                           Foreground="#1F2937"
                                           Background="Transparent">
                                     <TextBlock Text="{Binding Name}"
@@ -86,19 +78,62 @@
                 </StackPanel>
             </Border>
 
+            <!-- Numeric & Reproducibility Parameters -->
+            <Border Classes="card">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="Parameters &amp; Reproducibility" FontSize="15" FontWeight="Bold" />
+
+                    <Grid ColumnDefinitions="*,16,*,16,*,16,*" RowDefinitions="Auto,Auto">
+                        <StackPanel Grid.Column="0" Spacing="4">
+                            <TextBlock Text="Cycles (1–10)" FontSize="12" />
+                            <NumericUpDown Value="{Binding ObfuscationCycles}" Minimum="1" Maximum="10" FormatString="0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Spacing="4">
+                            <TextBlock Text="Bogus Code % (0–100)" FontSize="12" />
+                            <NumericUpDown Value="{Binding BogusCodePercentage}" Minimum="0" Maximum="100" FormatString="0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="4" Spacing="4">
+                            <TextBlock Text="Fake Loops (0–20)" FontSize="12" />
+                            <NumericUpDown Value="{Binding FakeLoopCount}" Minimum="0" Maximum="20" FormatString="0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="6" Spacing="4">
+                            <TextBlock Text="MBA Level (1–5)" FontSize="12" />
+                            <NumericUpDown Value="{Binding MbaComplexity}" Minimum="1" Maximum="5" FormatString="0" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid ColumnDefinitions="*,16,*,16,Auto">
+                        <StackPanel Grid.Column="0" Spacing="4">
+                            <TextBlock Text="RNG Seed (0 = auto)" FontSize="12" />
+                            <TextBox Text="{Binding SeedText}" Watermark="0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Spacing="4">
+                            <TextBlock Text="Target Functions (comma-separated, empty = all)" FontSize="12" />
+                            <TextBox Text="{Binding TargetFunctionsCsv}" Watermark="e.g. main, validate_license" />
+                        </StackPanel>
+                        <CheckBox Grid.Column="4"
+                                  IsChecked="{Binding VerifyIR}"
+                                  VerticalAlignment="Bottom"
+                                  Margin="0,0,0,6">
+                            <TextBlock Text="Verify Output IR" Foreground="#1F2937" FontSize="13" />
+                        </CheckBox>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
             <!-- Action Buttons -->
-            <StackPanel Orientation="Horizontal" Spacing="20" HorizontalAlignment="Center" Margin="0,20,0,0">
-                <Button Content="Start Obfuscation" 
+            <StackPanel Orientation="Horizontal" Spacing="20" HorizontalAlignment="Center" Margin="0,6,0,10">
+                <Button Content="Start Obfuscation"
                         Classes="success"
-                        Width="280" Height="60"
+                        Width="240" Height="50"
                         FontSize="15" FontWeight="Bold"
                         HorizontalContentAlignment="Center"
                         VerticalContentAlignment="Center"
                         Command="{Binding StartObfuscationCommand}"
                         IsEnabled="{Binding !IsObfuscationRunning}" />
-                <Button Content="Cancel" 
+                <Button Content="Cancel"
                         Classes="danger"
-                        Width="180" Height="60"
+                        Width="160" Height="50"
                         FontSize="14" FontWeight="Bold"
                         HorizontalContentAlignment="Center"
                         VerticalContentAlignment="Center"

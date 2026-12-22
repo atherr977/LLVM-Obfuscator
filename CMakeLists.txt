@@ -70,6 +70,7 @@ if(LLVM_OBFUSCATOR_USE_SYSTEM_LLVM)
         Core 
         Support 
         IRReader 
+        BitWriter
         TransformUtils
         Analysis
         Passes

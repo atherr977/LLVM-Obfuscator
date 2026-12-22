@@ -1,0 +1,45 @@
+# Multi-stage sandboxed LLVM 21 obfuscation engine container
+# Runs as a non-root user with no network access and read-only rootfs.
+
+FROM ubuntu:24.04 AS builder
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates curl gnupg lsb-release \
+    build-essential cmake ninja-build \
+    && curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | gpg --dearmor -o /usr/share/keyrings/llvm.gpg \
+    && echo "deb [signed-by=/usr/share/keyrings/llvm.gpg] http://apt.llvm.org/noble/ llvm-toolchain-noble-21 main" \
+       > /etc/apt/sources.list.d/llvm.list \
+    && apt-get update && apt-get install -y --no-install-recommends \
+    llvm-21-dev clang-21 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src
+COPY CMakeLists.txt ./
+COPY cmake ./cmake
+COPY include ./include
+COPY src/ObfuscationPass.cpp ./src/ObfuscationPass.cpp
+COPY tools/llvm-obfuscator.cpp ./tools/llvm-obfuscator.cpp
+
+RUN cmake -S . -B /build -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DLLVM_DIR=/usr/lib/llvm-21/lib/cmake/llvm \
+    -DLLVM_OBFUSCATOR_BUILD_TESTS=OFF \
+    -DLLVM_OBFUSCATOR_BUILD_EXAMPLES=OFF \
+    && cmake --build /build --target llvm-obfuscator -j"$(nproc)"
+
+FROM ubuntu:24.04 AS runtime
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libstdc++6 libzstd1 zlib1g \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd -g 10001 obf \
+    && useradd -u 10001 -g obf -s /sbin/nologin -M obf
+
+COPY --from=builder /build/bin/llvm-obfuscator /usr/local/bin/llvm-obfuscator
+RUN chmod 0555 /usr/local/bin/llvm-obfuscator
+
+WORKDIR /work
+USER 10001:10001
+
+ENTRYPOINT ["/usr/local/bin/llvm-obfuscator"]

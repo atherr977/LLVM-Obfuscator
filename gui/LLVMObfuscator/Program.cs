@@ -1,7 +1,7 @@
 using Avalonia;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 using Serilog;
 using Serilog.Events;
 using System;
@@ -21,18 +21,20 @@ public class Program
     {
         try
         {
-            // Configure Serilog
             ConfigureLogging();
 
-            // Build and configure host with DI
             var host = Host.CreateDefaultBuilder(args)
-                .ConfigureServices(ConfigureServices)
+                .ConfigureAppConfiguration((_, config) =>
+                {
+                    config.SetBasePath(AppDomain.CurrentDomain.BaseDirectory);
+                    config.AddJsonFile("appsettings.json", optional: true, reloadOnChange: false);
+                })
+                .ConfigureServices((context, services) => ConfigureServices(context.Configuration, services))
                 .UseSerilog()
                 .Build();
 
             ServiceProvider = host.Services;
 
-            // Start Avalonia app
             BuildAvaloniaApp()
                 .StartWithClassicDesktopLifetime(args);
         }
@@ -52,26 +54,36 @@ public class Program
             .WithInterFont()
             .LogToTrace();
 
-    private static void ConfigureServices(IServiceCollection services)
+    private static void ConfigureServices(IConfiguration configuration, IServiceCollection services)
     {
-        // Configuration
-        services.AddSingleton<Services.IConfigurationService, Services.ConfigurationService>();
+        services.AddSingleton<IConfiguration>(configuration);
 
-        // Core Services
+        // Configuration & UI services
+        services.AddSingleton<Services.IConfigurationService, Services.ConfigurationService>();
         services.AddSingleton<Services.IDialogService, Services.DialogService>();
         services.AddSingleton<Services.INotificationService, Services.NotificationService>();
-        services.AddTransient<Services.ObfuscationService>();
-
-        // ViewModels
-        services.AddTransient<ViewModels.MainWindowViewModel>();
-        services.AddTransient<ViewModels.FileSelectionViewModel>(provider => 
-            new ViewModels.FileSelectionViewModel(provider.GetRequiredService<Services.IDialogService>()));
-        services.AddTransient<ViewModels.ConfigurationViewModel>(provider => 
-            new ViewModels.ConfigurationViewModel(provider.GetRequiredService<Services.ObfuscationService>()));
-        services.AddTransient<ViewModels.ResultsViewModel>();
 
         // Validators
         services.AddTransient<Validators.ObfuscationOptionsValidator>();
+
+        // Obfuscation engine bridge (reads timeout from appsettings.json)
+        services.AddTransient<Services.ObfuscationService>(provider =>
+        {
+            var timeoutSeconds = configuration.GetValue<int>("Obfuscation:Timeout", 300);
+            var validator = provider.GetRequiredService<Validators.ObfuscationOptionsValidator>();
+            return new Services.ObfuscationService(validator, TimeSpan.FromSeconds(Math.Max(10, timeoutSeconds)));
+        });
+
+        // ViewModels
+        services.AddTransient<ViewModels.FileSelectionViewModel>(provider =>
+            new ViewModels.FileSelectionViewModel(
+                provider.GetRequiredService<Services.IDialogService>(),
+                configuration.GetValue<long>("Obfuscation:MaxFileSize", 50L * 1024 * 1024)));
+        services.AddTransient<ViewModels.ConfigurationViewModel>(provider =>
+            new ViewModels.ConfigurationViewModel(provider.GetRequiredService<Services.ObfuscationService>()));
+        services.AddTransient<ViewModels.ResultsViewModel>(provider =>
+            new ViewModels.ResultsViewModel(provider.GetRequiredService<Services.IDialogService>()));
+        services.AddTransient<ViewModels.MainWindowViewModel>();
     }
 
     private static void ConfigureLogging()
@@ -107,4 +119,3 @@ public class Program
         Log.Information("Logs Directory: {LogsDirectory}", logsDirectory);
     }
 }
-

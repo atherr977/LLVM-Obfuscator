@@ -2,60 +2,80 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Threading.Tasks;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using FluentValidation;
 
 namespace LLVMObfuscatorAvalonia.Services
 {
-    public class ObfuscationService
+    public class ObfuscationService : IDisposable
     {
+        private static readonly Regex SafeTargetTripleRegex = new(@"^[A-Za-z0-9._-]+$", RegexOptions.Compiled);
+
         private readonly string _obfuscatorPath;
+        private readonly IValidator<ObfuscationOptions>? _validator;
+        private readonly TimeSpan _timeout;
         private Process? _currentProcess;
-        private bool _isRunning = false;
-        private int _currentProgress = 0;
+        private bool _isRunning;
+        private int _currentProgress;
+        private bool _disposed;
 
         public event EventHandler<(int progress, string text, string details)>? ProgressUpdated;
         public event EventHandler<bool>? ObfuscationCompleted;
         public event EventHandler<string>? ErrorOccurred;
 
+        public string ObfuscatorExecutablePath => _obfuscatorPath;
+
         public ObfuscationService()
+            : this(null, TimeSpan.FromMinutes(5))
         {
-            // Try to find the obfuscator executable
+        }
+
+        public ObfuscationService(IValidator<ObfuscationOptions>? validator, TimeSpan? timeout = null)
+        {
+            _validator = validator;
+            _timeout = timeout ?? TimeSpan.FromMinutes(5);
             _obfuscatorPath = FindObfuscatorExecutable();
         }
 
-        private string FindObfuscatorExecutable()
+        private static string GetExecutableName()
+            => RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "llvm-obfuscator.exe" : "llvm-obfuscator";
+
+        private static string FindObfuscatorExecutable()
         {
-            // Look for the obfuscator in common locations
+            var exeName = GetExecutableName();
+            var baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            var cwd = Directory.GetCurrentDirectory();
+
             var possiblePaths = new[]
             {
-                // Current directory and subdirectories
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "llvm-obfuscator.exe"),
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "tools", "llvm-obfuscator.exe"),
-                Path.Combine(Directory.GetCurrentDirectory(), "tools", "llvm-obfuscator.exe"),
-                Path.Combine(Directory.GetCurrentDirectory(), "llvm-obfuscator.exe"),
-                
-                // Look in the output directory (two levels up from GUI)
-                Path.Combine(Directory.GetCurrentDirectory(), "..", "..", "output", "llvm-obfuscator.exe"),
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "output", "llvm-obfuscator.exe"),
-                
-                // Look in the main project directory
-                Path.Combine(Directory.GetCurrentDirectory(), "..", "..", "llvm-obfuscator.exe"),
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "llvm-obfuscator.exe"),
-                
-                "llvm-obfuscator.exe" // In PATH
+                Path.Combine(baseDir, exeName),
+                Path.Combine(baseDir, "tools", exeName),
+                Path.Combine(cwd, exeName),
+                Path.Combine(cwd, "tools", exeName),
+                Path.Combine(cwd, "output", exeName),
+                Path.Combine(cwd, "..", "..", "output", exeName),
+                Path.Combine(baseDir, "..", "..", "output", exeName),
+                Path.Combine(cwd, "..", "..", exeName),
+                Path.Combine(baseDir, "..", "..", exeName),
+                Path.Combine(baseDir, "..", "..", "..", "..", "output", exeName),
             };
 
-            
             foreach (var path in possiblePaths)
             {
-                if (File.Exists(path))
+                var full = Path.GetFullPath(path);
+                if (File.Exists(full))
                 {
-                    return path;
+                    return full;
                 }
             }
-            // If not found, return the expected path
-            return "llvm-obfuscator.exe";
+
+            // Fallback to PATH resolution
+            return exeName;
         }
 
         public async Task<ObfuscationResult> RunObfuscationAsync(ObfuscationOptions options)
@@ -66,76 +86,112 @@ namespace LLVMObfuscatorAvalonia.Services
             }
 
             _isRunning = true;
+            _currentProgress = 0;
+
             var result = new ObfuscationResult();
-            var outputBuilder = new System.Text.StringBuilder();
-            var errorBuilder = new System.Text.StringBuilder();
+            var outputBuilder = new StringBuilder();
+            var errorBuilder = new StringBuilder();
 
             try
             {
-                // Validate input file
+                // Resolve paths relative to input directory when only a filename is provided
+                options.InputFile = Path.GetFullPath(options.InputFile);
+                var inputDir = Path.GetDirectoryName(options.InputFile) ?? Directory.GetCurrentDirectory();
+
+                if (string.IsNullOrWhiteSpace(options.OutputFile))
+                {
+                    var stem = Path.GetFileNameWithoutExtension(options.InputFile);
+                    var ext = Path.GetExtension(options.InputFile);
+                    options.OutputFile = Path.Combine(inputDir, $"{stem}_obfuscated{ext}");
+                }
+                else if (!Path.IsPathRooted(options.OutputFile))
+                {
+                    options.OutputFile = Path.Combine(inputDir, options.OutputFile);
+                }
+
+                if (string.IsNullOrWhiteSpace(options.ReportFile))
+                {
+                    var stem = Path.GetFileNameWithoutExtension(options.InputFile);
+                    options.ReportFile = Path.Combine(inputDir, $"{stem}_report.txt");
+                }
+                else if (!Path.IsPathRooted(options.ReportFile))
+                {
+                    options.ReportFile = Path.Combine(inputDir, options.ReportFile);
+                }
+
+                if (string.IsNullOrWhiteSpace(options.JsonMetricsFile))
+                {
+                    options.JsonMetricsFile = Path.ChangeExtension(options.ReportFile, ".metrics.json");
+                }
+                else if (!Path.IsPathRooted(options.JsonMetricsFile))
+                {
+                    options.JsonMetricsFile = Path.Combine(inputDir, options.JsonMetricsFile);
+                }
+
+                // Validate options before spawning native process
+                if (_validator != null)
+                {
+                    var validation = await _validator.ValidateAsync(options);
+                    if (!validation.IsValid)
+                    {
+                        var errors = string.Join("; ", validation.Errors.ConvertAll(e => e.ErrorMessage));
+                        result.Success = false;
+                        result.ErrorMessage = $"Validation failed: {errors}";
+                        OnErrorOccurred(result.ErrorMessage);
+                        return result;
+                    }
+                }
+
                 if (!File.Exists(options.InputFile))
                 {
                     throw new FileNotFoundException($"Input file not found: {options.InputFile}");
                 }
 
-                // Validate file extension
                 var extension = Path.GetExtension(options.InputFile).ToLowerInvariant();
                 if (extension != ".ll" && extension != ".bc")
                 {
-                    throw new ArgumentException($"Unsupported file type: {extension}. Only .ll (LLVM IR) and .bc (LLVM Bitcode) files are supported.");
+                    throw new ArgumentException($"Unsupported file type: {extension}. Only .ll and .bc files are supported.");
                 }
 
-                // Verify obfuscator executable exists
-                
-                if (!File.Exists(_obfuscatorPath))
+                if (!Path.IsPathRooted(_obfuscatorPath) && !ExecutableExistsInPath(_obfuscatorPath))
+                {
+                    throw new FileNotFoundException(
+                        $"Obfuscator executable '{_obfuscatorPath}' not found. Build the C++ engine first (see CMakeLists.txt / build.bat).");
+                }
+                if (Path.IsPathRooted(_obfuscatorPath) && !File.Exists(_obfuscatorPath))
                 {
                     throw new FileNotFoundException($"Obfuscator executable not found: {_obfuscatorPath}");
                 }
 
-                // Configure process for aggressive mode memory management
-                ConfigureAggressiveModeProcess(options);
+                if (!string.IsNullOrWhiteSpace(options.TargetTriple) && !SafeTargetTripleRegex.IsMatch(options.TargetTriple))
+                {
+                    throw new ArgumentException($"Invalid target triple format: {options.TargetTriple}");
+                }
 
-                // Build command line arguments
-                var arguments = BuildCommandLineArguments(options);
-                OnProgressUpdated(5, "Preparing obfuscation...", $"Command: {_obfuscatorPath} {arguments}");
-
-                // Start the obfuscator process with enhanced memory management
+                // Build ProcessStartInfo using ArgumentList (prevents shell/argument injection)
                 var startInfo = new ProcessStartInfo
                 {
                     FileName = _obfuscatorPath,
-                    Arguments = arguments,
                     UseShellExecute = false,
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
                     CreateNoWindow = true,
-                    WorkingDirectory = Path.GetDirectoryName(options.InputFile) ?? Directory.GetCurrentDirectory()
+                    WorkingDirectory = inputDir
                 };
 
-                // Configure process environment for aggressive mode
+                var argList = BuildCommandLineArgumentsList(options);
+                foreach (var arg in argList)
+                {
+                    startInfo.ArgumentList.Add(arg);
+                }
+
                 ConfigureProcessEnvironment(startInfo, options);
 
-                // Ensure all paths are absolute
-                if (!Path.IsPathRooted(options.InputFile))
-                {
-                    options.InputFile = Path.GetFullPath(options.InputFile);
-                }
-                if (!string.IsNullOrEmpty(options.OutputFile) && !Path.IsPathRooted(options.OutputFile))
-                {
-                    options.OutputFile = Path.GetFullPath(options.OutputFile);
-                }
-                if (!string.IsNullOrEmpty(options.ReportFile) && !Path.IsPathRooted(options.ReportFile))
-                {
-                    options.ReportFile = Path.GetFullPath(options.ReportFile);
-                }
-
-                // Rebuild arguments with absolute paths
-                arguments = BuildCommandLineArguments(options);
-                startInfo.Arguments = arguments;
+                OnProgressUpdated(5, "Preparing obfuscation...", $"Executable: {Path.GetFileName(_obfuscatorPath)}");
 
                 _currentProcess = new Process { StartInfo = startInfo };
-                
-                // Capture output and error
-                _currentProcess.OutputDataReceived += (sender, e) =>
+
+                _currentProcess.OutputDataReceived += (_, e) =>
                 {
                     if (!string.IsNullOrEmpty(e.Data))
                     {
@@ -143,100 +199,76 @@ namespace LLVMObfuscatorAvalonia.Services
                         ParseProgressFromOutput(e.Data);
                     }
                 };
-                
-                _currentProcess.ErrorDataReceived += (sender, e) =>
+
+                _currentProcess.ErrorDataReceived += (_, e) =>
                 {
                     if (!string.IsNullOrEmpty(e.Data))
                     {
                         errorBuilder.AppendLine(e.Data);
-                        OnErrorOccurred(e.Data);
                     }
                 };
 
-                OnProgressUpdated(10, "Starting obfuscation...", "Launching obfuscator process");
+                OnProgressUpdated(10, "Starting obfuscation...", "Launching obfuscator engine");
                 _currentProcess.Start();
                 _currentProcess.BeginOutputReadLine();
                 _currentProcess.BeginErrorReadLine();
 
-                // Set process priority to prevent system freezing
                 try
                 {
                     _currentProcess.PriorityClass = ProcessPriorityClass.BelowNormal;
                 }
-                catch (Exception ex)
+                catch
                 {
-                    OnProgressUpdated(_currentProgress, $"Warning: Could not set process priority: {ex.Message}", "Continuing with normal priority");
+                    // Non-fatal on restricted environments
                 }
 
-                // Start memory monitoring task
                 var memoryMonitorTask = MonitorProcessMemory(_currentProcess);
-                
-                // Wait for completion with timeout and memory monitoring
-                var timeoutTask = Task.Delay(TimeSpan.FromMinutes(15)); // 15 minute timeout for aggressive mode
+                var timeoutTask = Task.Delay(_timeout);
                 var processTask = _currentProcess.WaitForExitAsync();
-                
+
                 var completedTask = await Task.WhenAny(processTask, timeoutTask);
-                
+
                 if (completedTask == timeoutTask)
                 {
-                    OnErrorOccurred("Obfuscation timed out after 15 minutes. This may be due to aggressive settings requiring more time.");
-                    try
-                    {
-                        if (!_currentProcess.HasExited)
-                        {
-                            _currentProcess.Kill();
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        OnErrorOccurred($"Error terminating timed-out process: {ex.Message}");
-                    }
+                    TryKillProcess(_currentProcess);
                     result.Success = false;
-                    result.ErrorMessage = "Process timed out - aggressive mode may require more time";
+                    result.ErrorMessage = $"Obfuscation timed out after {_timeout.TotalSeconds:0}s.";
+                    OnErrorOccurred(result.ErrorMessage);
                     return result;
                 }
-                
-                // Check if memory monitor detected excessive usage
+
                 var memoryExceeded = await memoryMonitorTask;
-                
                 if (memoryExceeded)
                 {
-                    OnErrorOccurred("Obfuscation terminated due to excessive memory usage (>8GB). Consider using a system with more RAM.");
-                    try
-                    {
-                        if (!_currentProcess.HasExited)
-                        {
-                            _currentProcess.Kill();
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        OnErrorOccurred($"Error terminating memory-exhausted process: {ex.Message}");
-                    }
+                    TryKillProcess(_currentProcess);
                     result.Success = false;
-                    result.ErrorMessage = "Process terminated due to memory exhaustion - aggressive mode requires significant RAM (8GB+)";
+                    result.ErrorMessage = "Process terminated due to excessive memory usage (>4 GB).";
+                    OnErrorOccurred(result.ErrorMessage);
                     return result;
                 }
-                
 
-                result.Success = _currentProcess.ExitCode == 0;
                 result.ExitCode = _currentProcess.ExitCode;
+                result.Success = _currentProcess.ExitCode == 0;
                 result.OutputFile = options.OutputFile;
                 result.ReportFile = options.ReportFile;
+                result.JsonMetricsFile = options.JsonMetricsFile;
 
+                // Prefer structured JSON metrics emitted by engine v1.1+
+                result.MetricsReport = await ParseJsonMetricsFile(options.JsonMetricsFile);
+                result.Statistics = await ParseReportFile(options.ReportFile);
 
                 if (result.Success)
                 {
-                    OnProgressUpdated(100, "Obfuscation completed successfully!", "All transformations applied successfully");
-                    result.Statistics = await ParseReportFile(options.ReportFile);
+                    OnProgressUpdated(100, "Obfuscation completed!", "Metrics loaded from engine report");
                 }
                 else
                 {
-                    var errorOutput = errorBuilder.ToString();
-                    var standardOutput = outputBuilder.ToString();
-                    var fullError = $"Obfuscation failed with exit code {_currentProcess.ExitCode}\n\nError Output:\n{errorOutput}\n\nStandard Output:\n{standardOutput}";
-                    result.ErrorMessage = fullError;
-                    OnErrorOccurred(fullError);
+                    var errOut = errorBuilder.ToString().Trim();
+                    var stdOut = outputBuilder.ToString().Trim();
+                    result.ErrorMessage = result.ExitCode == 2
+                        ? $"LLVM IR verification failed (exit code 2).\n{errOut}"
+                        : $"Obfuscation failed with exit code {result.ExitCode}.\n{errOut}\n{stdOut}".Trim();
+                    OnErrorOccurred(result.ErrorMessage);
                 }
             }
             catch (Exception ex)
@@ -247,6 +279,11 @@ namespace LLVMObfuscatorAvalonia.Services
             }
             finally
             {
+                if (_currentProcess != null)
+                {
+                    try { _currentProcess.Dispose(); } catch { }
+                    _currentProcess = null;
+                }
                 _isRunning = false;
                 OnObfuscationCompleted(result.Success);
             }
@@ -254,30 +291,35 @@ namespace LLVMObfuscatorAvalonia.Services
             return result;
         }
 
-        private string BuildCommandLineArguments(ObfuscationOptions options)
+        public static List<string> BuildCommandLineArgumentsList(ObfuscationOptions options)
         {
-            var args = new List<string>();
-
-            // Input file
-            args.Add($"\"{options.InputFile}\"");
-
-            // Output file
-            if (!string.IsNullOrEmpty(options.OutputFile))
+            var args = new List<string>
             {
-                args.Add($"-o \"{options.OutputFile}\"");
+                options.InputFile
+            };
+
+            if (!string.IsNullOrWhiteSpace(options.OutputFile))
+            {
+                args.Add("-o");
+                args.Add(options.OutputFile);
             }
 
-            // Report file
-            if (!string.IsNullOrEmpty(options.ReportFile))
+            if (!string.IsNullOrWhiteSpace(options.ReportFile))
             {
-                args.Add($"--report=\"{options.ReportFile}\"");
+                args.Add($"--report={options.ReportFile}");
             }
 
-            // Obfuscation techniques
-            if (options.ControlFlow) args.Add("--cf");
-            if (options.StringEncryption) args.Add("--str");
-            if (options.BogusCode) args.Add("--bogus");
-            if (options.FakeLoops) args.Add("--loops");
+            if (!string.IsNullOrWhiteSpace(options.JsonMetricsFile))
+            {
+                args.Add($"--metrics-json={options.JsonMetricsFile}");
+            }
+
+            // Explicit boolean flags so engine defaults never silently stay enabled
+            args.Add(options.ControlFlow ? "--cf=true" : "--cf=false");
+            args.Add(options.StringEncryption ? "--str=true" : "--str=false");
+            args.Add(options.BogusCode ? "--bogus=true" : "--bogus=false");
+            args.Add(options.FakeLoops ? "--loops=true" : "--loops=false");
+
             if (options.InstructionSubstitution) args.Add("--subs");
             if (options.ControlFlowFlattening) args.Add("--flatten");
             if (options.MixedBooleanArithmetic) args.Add("--mba");
@@ -291,81 +333,90 @@ namespace LLVMObfuscatorAvalonia.Services
             if (options.Metamorphic) args.Add("--metamorphic");
             if (options.DynamicObfuscation) args.Add("--dynamic");
 
-            // Advanced options
-            if (options.DecryptAtStartup) args.Add("--decrypt-startup");
+            args.Add(options.DecryptAtStartup ? "--decrypt-startup=true" : "--decrypt-startup=false");
+            if (!options.VerifyIR) args.Add("--no-verify");
+            if (options.Seed > 0) args.Add($"--seed={options.Seed}");
             if (options.ObfuscationCycles > 0) args.Add($"--cycles={options.ObfuscationCycles}");
             if (options.MBAComplexity > 0) args.Add($"--mba-level={options.MBAComplexity}");
             if (options.FlattenProbability > 0) args.Add($"--flatten-prob={options.FlattenProbability}");
             if (options.VirtualizationLevel > 0) args.Add($"--vm-level={options.VirtualizationLevel}");
             if (options.PolymorphicVariants > 0) args.Add($"--poly-variants={options.PolymorphicVariants}");
-            if (options.BogusCodePercentage > 0) args.Add($"--bogus-percent={options.BogusCodePercentage}");
-            if (options.FakeLoopCount > 0) args.Add($"--fake-loops={options.FakeLoopCount}");
+            if (options.BogusCodePercentage >= 0) args.Add($"--bogus-percent={options.BogusCodePercentage}");
+            if (options.FakeLoopCount >= 0) args.Add($"--fake-loops={options.FakeLoopCount}");
 
-            // Platform options
-            if (!string.IsNullOrEmpty(options.TargetTriple))
+            if (!string.IsNullOrWhiteSpace(options.TargetFunctionsCsv))
+            {
+                args.Add($"--functions={options.TargetFunctionsCsv}");
+            }
+
+            if (!string.IsNullOrWhiteSpace(options.TargetTriple))
             {
                 args.Add($"--triple={options.TargetTriple}");
             }
             if (options.GenerateWindowsBinary) args.Add("--win");
             if (options.GenerateLinuxBinary) args.Add("--linux");
-
-            // Verbose output
             if (options.Verbose) args.Add("-v");
 
-            return string.Join(" ", args);
+            return args;
         }
 
-        private void OnOutputDataReceived(object sender, DataReceivedEventArgs e)
+        public static async Task<ObfuscationMetricsReport?> ParseJsonMetricsFile(string? jsonPath)
         {
-            if (!string.IsNullOrEmpty(e.Data))
-            {
-                OnProgressUpdated(_currentProgress, $"Error: {e.Data}", "Check output for details");
-            }
-        }
-
-        private void OnErrorDataReceived(object sender, DataReceivedEventArgs e)
-        {
-            if (!string.IsNullOrEmpty(e.Data))
-            {
-                OnErrorOccurred(e.Data);
-            }
-        }
-
-        private async Task<Dictionary<string, string>> ParseReportFile(string reportFile)
-        {
-            var statistics = new Dictionary<string, string>();
+            if (string.IsNullOrWhiteSpace(jsonPath) || !File.Exists(jsonPath))
+                return null;
 
             try
             {
-                if (File.Exists(reportFile))
+                var content = await File.ReadAllTextAsync(jsonPath);
+                return JsonSerializer.Deserialize<ObfuscationMetricsReport>(content, new JsonSerializerOptions
                 {
-                    var content = await File.ReadAllTextAsync(reportFile);
-                    
-                    // Parse common statistics from the report
-                    var patterns = new Dictionary<string, string>
-                    {
-                        { "Functions Obfuscated", @"Functions obfuscated:\s*(\d+)" },
-                        { "Basic Blocks Modified", @"Basic blocks modified:\s*(\d+)" },
-                        { "Instructions Added", @"Instructions added:\s*(\d+)" },
-                        { "Strings Encrypted", @"Strings encrypted:\s*(\d+)" },
-                        { "Control Flow Edges", @"Control flow edges:\s*(\d+)" },
-                        { "Obfuscation Time", @"Obfuscation time:\s*([\d.]+)\s*ms" },
-                        { "File Size Increase", @"File size increase:\s*([\d.]+)%" }
-                    };
+                    PropertyNameCaseInsensitive = true
+                });
+            }
+            catch
+            {
+                return null;
+            }
+        }
 
-                    foreach (var pattern in patterns)
+        public static async Task<Dictionary<string, string>> ParseReportFile(string reportFile)
+        {
+            var statistics = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (string.IsNullOrWhiteSpace(reportFile) || !File.Exists(reportFile))
+                return statistics;
+
+            try
+            {
+                var content = await File.ReadAllTextAsync(reportFile);
+                var patterns = new Dictionary<string, string>
+                {
+                    { "Seed Used", @"Seed Used:\s*(\d+)" },
+                    { "Obfuscation Time (ms)", @"Obfuscation time:\s*([\d.]+)\s*ms" },
+                    { "IR Verification", @"IR Verification:\s*(\w+)" },
+                    { "Strings Encrypted", @"Strings encrypted:\s*(\d+)" },
+                    { "Control Flow Obfuscated", @"Control flow obfuscated:\s*(\d+)" },
+                    { "Bogus Instructions", @"Bogus instructions:\s*(\d+)" },
+                    { "Fake Loops Inserted", @"Fake loops inserted:\s*(\d+)" },
+                    { "Instructions Substituted", @"Instructions substituted:\s*(\d+)" },
+                    { "Functions Flattened", @"Functions flattened:\s*(\d+)" },
+                    { "MBA Transformations", @"MBA transformations:\s*(\d+)" },
+                    { "Indirect Calls Created", @"Indirect calls created:\s*(\d+)" },
+                    { "Constants Obfuscated", @"Constants obfuscated:\s*(\d+)" },
+                    { "Instructions Added", @"Instructions added:\s*(-?\d+)" }
+                };
+
+                foreach (var pattern in patterns)
+                {
+                    var match = Regex.Match(content, pattern.Value, RegexOptions.IgnoreCase);
+                    if (match.Success)
                     {
-                        var match = Regex.Match(content, pattern.Value, RegexOptions.IgnoreCase);
-                        if (match.Success)
-                        {
-                            statistics[pattern.Key] = match.Groups[1].Value;
-                        }
+                        statistics[pattern.Key] = match.Groups[1].Value;
                     }
                 }
             }
-            catch (Exception ex)
+            catch
             {
-                OnErrorOccurred($"Error parsing report file: {ex.Message}");
+                // Ignore text-report parsing errors when JSON is primary
             }
 
             return statistics;
@@ -375,157 +426,122 @@ namespace LLVMObfuscatorAvalonia.Services
         {
             if (_currentProcess != null && !_currentProcess.HasExited)
             {
-                try
-                {
-                    _currentProcess.Kill();
-                    OnProgressUpdated(_currentProgress, "Obfuscation cancelled by user", "Process terminated by user request");
-                }
-                catch (Exception ex)
-                {
-                    OnErrorOccurred($"Error cancelling obfuscation: {ex.Message}");
-                }
+                TryKillProcess(_currentProcess);
+                OnProgressUpdated(_currentProgress, "Obfuscation cancelled by user", "Process terminated");
             }
         }
 
         public bool IsRunning => _isRunning;
 
+        private static void TryKillProcess(Process proc)
+        {
+            try
+            {
+                if (!proc.HasExited)
+                {
+                    proc.Kill(entireProcessTree: true);
+                }
+            }
+            catch
+            {
+                // Best effort cleanup
+            }
+        }
+
+        private static bool ExecutableExistsInPath(string exeName)
+        {
+            var pathVar = Environment.GetEnvironmentVariable("PATH");
+            if (string.IsNullOrEmpty(pathVar)) return false;
+
+            foreach (var dir in pathVar.Split(Path.PathSeparator))
+            {
+                if (string.IsNullOrWhiteSpace(dir)) continue;
+                var candidate = Path.Combine(dir.Trim(), exeName);
+                if (File.Exists(candidate)) return true;
+            }
+            return false;
+        }
+
         private void OnProgressUpdated(int progress, string text, string details = "")
         {
-            _currentProgress = Math.Max(_currentProgress, progress);
+            _currentProgress = Math.Max(_currentProgress, Math.Clamp(progress, 0, 100));
             ProgressUpdated?.Invoke(this, (_currentProgress, text, details));
         }
 
         private void ParseProgressFromOutput(string output)
         {
-            // Parse progress from obfuscator output
-            if (output.Contains("Starting obfuscation"))
+            if (output.Contains("Starting obfuscation process"))
             {
-                OnProgressUpdated(15, "Initializing obfuscation passes...", output);
+                OnProgressUpdated(15, "Initializing obfuscation engine...", output);
             }
-            else if (output.Contains("Control Flow"))
+            else if (output.Contains("=== Obfuscation Cycle"))
             {
-                OnProgressUpdated(25, "Applying control flow obfuscation...", output);
+                OnProgressUpdated(40, "Running obfuscation cycle...", output);
             }
-            else if (output.Contains("String"))
+            else if (output.Contains("Processing function:"))
             {
-                OnProgressUpdated(35, "Encrypting strings...", output);
+                OnProgressUpdated(60, "Transforming functions...", output);
             }
-            else if (output.Contains("Bogus"))
+            else if (output.Contains("LLVM IR verification passed"))
             {
-                OnProgressUpdated(45, "Adding bogus instructions...", output);
+                OnProgressUpdated(85, "IR verification passed", output);
             }
-            else if (output.Contains("Virtualization"))
+            else if (output.Contains("LLVM IR verification FAILED"))
             {
-                OnProgressUpdated(55, "Virtualizing functions...", output);
+                OnProgressUpdated(85, "IR verification failed!", output);
             }
-            else if (output.Contains("Polymorphic"))
+            else if (output.Contains("Obfuscation finished"))
             {
-                OnProgressUpdated(65, "Applying polymorphic transformations...", output);
-            }
-            else if (output.Contains("Metamorphic"))
-            {
-                OnProgressUpdated(75, "Applying metamorphic transformations...", output);
-            }
-            else if (output.Contains("Anti-debug"))
-            {
-                OnProgressUpdated(85, "Adding anti-debugging measures...", output);
-            }
-            else if (output.Contains("Complete") || output.Contains("Finished"))
-            {
-                OnProgressUpdated(95, "Finalizing obfuscation...", output);
-            }
-            else if (output.Contains("Writing"))
-            {
-                OnProgressUpdated(90, "Writing output files...", output);
+                OnProgressUpdated(95, "Writing outputs & metrics...", output);
             }
         }
 
-        private void OnObfuscationCompleted(bool success)
+        private void OnObfuscationCompleted(bool success) => ObfuscationCompleted?.Invoke(this, success);
+        private void OnErrorOccurred(string error) => ErrorOccurred?.Invoke(this, error);
+
+        private static void ConfigureProcessEnvironment(ProcessStartInfo startInfo, ObfuscationOptions options)
         {
-            ObfuscationCompleted?.Invoke(this, success);
-        }
-
-        private void OnErrorOccurred(string error)
-        {
-            ErrorOccurred?.Invoke(this, error);
-        }
-
-        /// <summary>
-        /// Configure process for aggressive mode with enhanced memory management
-        /// </summary>
-        private void ConfigureAggressiveModeProcess(ObfuscationOptions options)
-        {
-            // Check if this is aggressive mode (all techniques enabled)
-            bool isAggressiveMode = options.ControlFlow && options.StringEncryption && 
-                                  options.BogusCode && options.FakeLoops && 
-                                  options.InstructionSubstitution && options.ControlFlowFlattening && 
-                                  options.MixedBooleanArithmetic && options.AntiDebug && 
-                                  options.IndirectCalls && options.ConstantObfuscation && 
-                                  options.AntiTamper && options.Virtualization && 
-                                  options.Polymorphic && options.AntiAnalysis && 
-                                  options.Metamorphic && options.DynamicObfuscation;
-
-            if (isAggressiveMode)
+            if (options.PresetMode == "Aggressive")
             {
-                OnProgressUpdated(5, "🔥 Aggressive mode detected", "Configuring enhanced memory management");
-                OnProgressUpdated(5, "Aggressive settings applied", $"Cycles={options.ObfuscationCycles}, Bogus={options.BogusCodePercentage}%, Loops={options.FakeLoopCount}, VM Level={options.VirtualizationLevel}");
+                startInfo.Environment["LLVM_OBFUSCATOR_AGGRESSIVE_MODE"] = "1";
+                startInfo.Environment["LLVM_OBFUSCATOR_MEMORY_MONITOR"] = "1";
             }
         }
 
-        /// <summary>
-        /// Configure process environment variables for aggressive mode
-        /// </summary>
-        private void ConfigureProcessEnvironment(ProcessStartInfo startInfo, ObfuscationOptions options)
-        {
-            // Set environment variables for aggressive mode memory management
-            startInfo.EnvironmentVariables["LLVM_OBFUSCATOR_AGGRESSIVE_MODE"] = "1";
-            startInfo.EnvironmentVariables["LLVM_OBFUSCATOR_MEMORY_MONITOR"] = "1";
-            startInfo.EnvironmentVariables["LLVM_OBFUSCATOR_MAX_MEMORY"] = "4096"; // 4GB limit for aggressive mode
-            startInfo.EnvironmentVariables["LLVM_OBFUSCATOR_PROCESS_PRIORITY"] = "BELOW_NORMAL";
-            
-            // Enable VM function management
-            startInfo.EnvironmentVariables["LLVM_OBFUSCATOR_VM_MANAGEMENT"] = "1";
-            startInfo.EnvironmentVariables["LLVM_OBFUSCATOR_VM_LIMIT"] = "10"; // Max 10 VM functions
-            
-            OnProgressUpdated(5, "🔧 Process environment configured", "Environment variables set for aggressive mode");
-        }
-
-        /// <summary>
-        /// Monitor process memory usage and terminate if it exceeds safe limits
-        /// </summary>
         private async Task<bool> MonitorProcessMemory(Process process)
         {
-            const long maxMemoryBytes = 8L * 1024 * 1024 * 1024; // 8GB limit for aggressive mode
-            
+            const long maxMemoryBytes = 4L * 1024 * 1024 * 1024; // 4 GB safety cap
+
             while (!process.HasExited)
             {
                 try
                 {
                     process.Refresh();
-                    long privateMemory = process.PrivateMemorySize64; // Use private memory instead of working set
-                    
-                    
-                    if (privateMemory > maxMemoryBytes)
+                    if (process.PrivateMemorySize64 > maxMemoryBytes)
                     {
-                        OnProgressUpdated(_currentProgress, $"⚠️ Memory usage exceeded limit: {privateMemory / (1024 * 1024)}MB > 8192MB", "Process will be terminated");
-                        return true; // Return true to indicate memory exceeded
-                    }
-                    
-                    // Update progress with memory usage for aggressive mode
-                    if (privateMemory > 4L * 1024 * 1024 * 1024) // > 4GB
-                    {
-                        OnProgressUpdated(_currentProgress, $"📊 Memory usage: {privateMemory / (1024 * 1024)}MB", "Aggressive mode active - monitoring memory usage");
+                        return true;
                     }
                 }
-                catch (Exception ex)
+                catch
                 {
-                    OnProgressUpdated(_currentProgress, $"Memory monitoring error: {ex.Message}", "Continuing obfuscation process");
+                    break;
                 }
-                
-                await Task.Delay(TimeSpan.FromSeconds(10)); // Check every 10 seconds for aggressive mode
+                await Task.Delay(TimeSpan.FromSeconds(5));
             }
-            
-            return false; // Return false to indicate normal completion
+            return false;
+        }
+
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            if (_currentProcess != null)
+            {
+                TryKillProcess(_currentProcess);
+                _currentProcess.Dispose();
+                _currentProcess = null;
+            }
+            GC.SuppressFinalize(this);
         }
     }
 
@@ -534,18 +550,21 @@ namespace LLVMObfuscatorAvalonia.Services
         public string InputFile { get; set; } = "";
         public string OutputFile { get; set; } = "";
         public string ReportFile { get; set; } = "obfuscation_report.txt";
+        public string JsonMetricsFile { get; set; } = "";
 
-        // Basic obfuscation techniques
+        // Core obfuscation techniques
         public bool ControlFlow { get; set; } = true;
         public bool StringEncryption { get; set; } = true;
-        public bool BogusCode { get; set; } = true;
-        public bool FakeLoops { get; set; } = true;
+        public bool BogusCode { get; set; } = false;
+        public bool FakeLoops { get; set; } = false;
         public bool InstructionSubstitution { get; set; } = false;
         public bool ControlFlowFlattening { get; set; } = false;
         public bool MixedBooleanArithmetic { get; set; } = false;
         public bool AntiDebug { get; set; } = false;
         public bool IndirectCalls { get; set; } = false;
         public bool ConstantObfuscation { get; set; } = false;
+
+        // Quarantined / experimental techniques (off by default)
         public bool AntiTamper { get; set; } = false;
         public bool Virtualization { get; set; } = false;
         public bool Polymorphic { get; set; } = false;
@@ -555,53 +574,48 @@ namespace LLVMObfuscatorAvalonia.Services
 
         // Advanced options
         public bool DecryptAtStartup { get; set; } = true;
-        public int ObfuscationCycles { get; set; } = 3;
-        public int MBAComplexity { get; set; } = 3;
+        public bool VerifyIR { get; set; } = true;
+        public uint Seed { get; set; } = 0;
+        public int ObfuscationCycles { get; set; } = 1;
+        public int MBAComplexity { get; set; } = 2;
         public int FlattenProbability { get; set; } = 80;
         public int VirtualizationLevel { get; set; } = 2;
-        public int PolymorphicVariants { get; set; } = 5;
+        public int PolymorphicVariants { get; set; } = 3;
         public int BogusCodePercentage { get; set; } = 30;
-        public int FakeLoopCount { get; set; } = 5;
+        public int FakeLoopCount { get; set; } = 3;
+        public string TargetFunctionsCsv { get; set; } = "";
 
         // Platform options
         public string TargetTriple { get; set; } = "";
         public bool GenerateWindowsBinary { get; set; } = false;
         public bool GenerateLinuxBinary { get; set; } = false;
 
-        // Output options
         public bool Verbose { get; set; } = false;
-
-        // Preset mode (affects default values)
         public string PresetMode { get; set; } = "Standard";
 
-        // Apply preset settings
         public void ApplyPreset(string presetName)
         {
             PresetMode = presetName;
-
             switch (presetName)
             {
                 case "Basic":
-                    // Light protection
+                    ControlFlow = true;
+                    StringEncryption = true;
+                    BogusCode = false;
+                    FakeLoops = false;
+                    InstructionSubstitution = false;
+                    ControlFlowFlattening = false;
+                    MixedBooleanArithmetic = false;
+                    IndirectCalls = false;
+                    ConstantObfuscation = false;
+                    AntiDebug = false;
                     ObfuscationCycles = 1;
-                    BogusCodePercentage = 20;
-                    FakeLoopCount = 2;
-                    FlattenProbability = 50;
-                    VirtualizationLevel = 1;
-                    PolymorphicVariants = 2;
-                    MBAComplexity = 2;
+                    BogusCodePercentage = 15;
+                    FakeLoopCount = 1;
+                    MBAComplexity = 1;
                     break;
 
                 case "Aggressive":
-                    // Maximum protection - these are the settings that were causing memory issues before our fix
-                    ObfuscationCycles = 5;
-                    BogusCodePercentage = 50;
-                    FakeLoopCount = 5;
-                    FlattenProbability = 80;
-                    VirtualizationLevel = 2;
-                    PolymorphicVariants = 3;
-                    MBAComplexity = 5;
-                    // Enable all techniques
                     ControlFlow = true;
                     StringEncryption = true;
                     BogusCode = true;
@@ -609,27 +623,31 @@ namespace LLVMObfuscatorAvalonia.Services
                     InstructionSubstitution = true;
                     ControlFlowFlattening = true;
                     MixedBooleanArithmetic = true;
-                    AntiDebug = true;
                     IndirectCalls = true;
                     ConstantObfuscation = true;
-                    AntiTamper = true;
-                    Virtualization = true;
-                    Polymorphic = true;
-                    AntiAnalysis = true;
-                    Metamorphic = true;
-                    DynamicObfuscation = true;
+                    AntiDebug = false; // Windows-only, opt-in
+                    ObfuscationCycles = 2;
+                    BogusCodePercentage = 40;
+                    FakeLoopCount = 4;
+                    MBAComplexity = 3;
                     break;
 
                 case "Standard":
                 default:
-                    // Balanced settings (default)
-                    ObfuscationCycles = 3;
-                    BogusCodePercentage = 30;
-                    FakeLoopCount = 5;
-                    FlattenProbability = 80;
-                    VirtualizationLevel = 2;
-                    PolymorphicVariants = 5;
-                    MBAComplexity = 3;
+                    ControlFlow = true;
+                    StringEncryption = true;
+                    BogusCode = true;
+                    FakeLoops = true;
+                    InstructionSubstitution = true;
+                    ControlFlowFlattening = false;
+                    MixedBooleanArithmetic = false;
+                    IndirectCalls = false;
+                    ConstantObfuscation = false;
+                    AntiDebug = false;
+                    ObfuscationCycles = 1;
+                    BogusCodePercentage = 25;
+                    FakeLoopCount = 2;
+                    MBAComplexity = 2;
                     break;
             }
         }
@@ -642,6 +660,58 @@ namespace LLVMObfuscatorAvalonia.Services
         public string? ErrorMessage { get; set; }
         public string OutputFile { get; set; } = "";
         public string ReportFile { get; set; } = "";
+        public string JsonMetricsFile { get; set; } = "";
+        public ObfuscationMetricsReport? MetricsReport { get; set; }
         public Dictionary<string, string> Statistics { get; set; } = new();
+    }
+
+    public class ObfuscationMetricsReport
+    {
+        public string SchemaVersion { get; set; } = "1.0";
+        public string ModuleName { get; set; } = "";
+        public string TargetTriple { get; set; } = "";
+        public string InputFile { get; set; } = "";
+        public string OutputFile { get; set; } = "";
+        public long Seed { get; set; }
+        public double ElapsedMs { get; set; }
+        public bool VerificationPassed { get; set; }
+        public string VerificationError { get; set; } = "";
+        public ModuleMetricsDto Before { get; set; } = new();
+        public ModuleMetricsDto After { get; set; } = new();
+        public TransformationCountsDto Transformations { get; set; } = new();
+        public List<string> Warnings { get; set; } = new();
+        public List<string> SkippedPasses { get; set; } = new();
+    }
+
+    public class ModuleMetricsDto
+    {
+        public int Functions { get; set; }
+        public int BasicBlocks { get; set; }
+        public int Edges { get; set; }
+        public int Instructions { get; set; }
+        public int Globals { get; set; }
+        public int StringGlobals { get; set; }
+        public int CyclomaticComplexity { get; set; }
+        public Dictionary<string, int> OpcodeCounts { get; set; } = new();
+    }
+
+    public class TransformationCountsDto
+    {
+        public int CyclesCompleted { get; set; }
+        public int ControlFlowObfuscations { get; set; }
+        public int StringEncryptions { get; set; }
+        public int BogusInstructions { get; set; }
+        public int FakeLoops { get; set; }
+        public int InstructionSubstitutions { get; set; }
+        public int FlattenedFunctions { get; set; }
+        public int MbaTransformations { get; set; }
+        public int IndirectCalls { get; set; }
+        public int ObfuscatedConstants { get; set; }
+        public int AntiDebugChecks { get; set; }
+        public int AntiAnalysisChecks { get; set; }
+        public int VirtualizedFunctions { get; set; }
+        public int PolymorphicVariants { get; set; }
+        public int MetamorphicTransformations { get; set; }
+        public int DynamicObfuscations { get; set; }
     }
 }

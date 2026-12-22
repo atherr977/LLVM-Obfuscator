@@ -9,6 +9,7 @@
 #include "llvm/TargetParser/Triple.h"
 // Removed unused legacy PassManager headers to improve compatibility
 #include "llvm/Transforms/Utils/Cloning.h"
+#include "llvm/Bitcode/BitcodeWriter.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Program.h"
 #include "ObfuscationPass.h"
@@ -473,6 +474,11 @@ namespace CLI {
 static cl::opt<std::string> InputFilename(cl::Positional, cl::desc("<input file>"));
 static cl::opt<std::string> OutputFilename("o", cl::desc("Output filename"), cl::value_desc("filename"));
 static cl::opt<std::string> ReportFilename("report", cl::desc("Report filename"), cl::value_desc("filename"), cl::init("obfuscation_report.txt"));
+static cl::opt<std::string> JsonMetricsFilename("metrics-json", cl::desc("Write structured JSON metrics report to filename"), cl::value_desc("filename"), cl::init(""));
+static cl::opt<unsigned> SeedOpt("seed", cl::desc("Deterministic RNG seed (0 = auto)"), cl::value_desc("N"), cl::init(0));
+static cl::opt<bool> NoVerify("no-verify", cl::desc("Skip LLVM IR verification after obfuscation"), cl::init(false));
+static cl::opt<bool> AllowExperimental("experimental", cl::desc("Allow experimental/quarantined passes"), cl::init(false));
+static cl::list<std::string> TargetFunctions("functions", cl::desc("Comma-separated function names to obfuscate (empty = all)"), cl::CommaSeparated);
 
 // Obfuscation options
 static cl::opt<bool> EnableControlFlow("cf", cl::desc("Enable control flow obfuscation"), cl::init(true));
@@ -492,7 +498,7 @@ static cl::opt<bool> EnableAntiAnalysis("anti-analysis", cl::desc("Enable anti-a
 static cl::opt<bool> EnableMetamorphic("metamorphic", cl::desc("Enable metamorphic transformations"), cl::init(false));
 static cl::opt<bool> EnableDynamicObf("dynamic", cl::desc("Enable dynamic obfuscation"), cl::init(false));
 static cl::opt<bool> DecryptAtStartup("decrypt-startup", cl::desc("Decrypt strings at startup using global ctor"), cl::init(true));
-static cl::opt<int> ObfuscationCycles("cycles", cl::desc("Number of obfuscation cycles"), cl::value_desc("N"), cl::init(3));
+static cl::opt<int> ObfuscationCycles("cycles", cl::desc("Number of obfuscation cycles"), cl::value_desc("N"), cl::init(1));
 static cl::opt<int> MBAComplexity("mba-level", cl::desc("MBA complexity level (1-5)"), cl::value_desc("N"), cl::init(3));
 static cl::opt<int> FlattenProb("flatten-prob", cl::desc("Flattening probability percentage"), cl::value_desc("N"), cl::init(80));
 static cl::opt<int> VirtualizationLevel("vm-level", cl::desc("Virtualization level (1-3)"), cl::value_desc("N"), cl::init(2));
@@ -1138,210 +1144,19 @@ void pauseForUser() {
     std::cin.ignore();
 }
 
+// Legacy interactive mode delegates to the real obfuscation pipeline (no simulated sleep loop)
 int cleanInteractiveMode() {
-    CLI::ColorOutput color;
-    
-    while (true) {
-        printCleanBanner();
-        
-        // Step 1: File Selection with Analysis
-        printCleanSectionHeader("STEP 1: File Selection & Analysis", "=>");
-        
-        std::string inputFile = getCleanInputString("Enter path to LLVM IR file (.ll)", "auto-detect");
-        
-        // Handle auto-detect
-        if (inputFile == "auto-detect" || inputFile.empty()) {
-            // Auto-detect LLVM IR files
-            std::vector<std::string> llFiles;
-            try {
-                for (const auto& entry : std::filesystem::directory_iterator(".")) {
-                    if (entry.path().extension() == ".ll") {
-                        llFiles.push_back(entry.path().filename().string());
-                    }
-                }
-            } catch (const std::exception& e) {
-                printCleanErrorMessage("Error scanning directory: " + std::string(e.what()));
-                pauseForUser();
-                continue;
-            }
-            
-            if (llFiles.empty()) {
-                printCleanErrorMessage("No LLVM IR files found in current directory!");
-                pauseForUser();
-                continue;
-            }
-            
-            if (llFiles.size() == 1) {
-                inputFile = llFiles[0];
-                printCleanSuccessMessage("Auto-detected: " + inputFile);
-            } else {
-                printCleanSectionHeader("Multiple LLVM IR files found", "*");
-                for (size_t i = 0; i < llFiles.size(); ++i) {
-                    color.println("  " + std::to_string(i + 1) + ". " + llFiles[i], CLI::BRIGHT_CYAN);
-                }
-                
-                int choice = getCleanInputInt("Select file number", 1, 1, llFiles.size());
-                if (choice < 1 || choice > llFiles.size()) {
-                    printCleanErrorMessage("Invalid selection!");
-                    pauseForUser();
-                    continue;
-                }
-                inputFile = llFiles[choice - 1];
-            }
-        }
-        
-        // Check if file exists
-        if (!std::filesystem::exists(inputFile)) {
-            printCleanErrorMessage("File '" + inputFile + "' does not exist!");
-            pauseForUser();
-            continue;
-        }
-        
-        // Analyze file with clean spinner
-        CLI::Spinner spinner;
-        spinner.setSpinnerType("modern");
-        spinner.update("Analyzing file structure and complexity...");
-        std::this_thread::sleep_for(std::chrono::milliseconds(800));
-        
-        auto analysis = CLI::FileAnalyzer::analyzeFile(inputFile);
-        spinner.stop();
-        
-        // Clean file analysis display
-        color.println("=================================================================", CLI::BRIGHT_GREEN);
-        color.printCentered("FILE ANALYSIS RESULTS", 65, CLI::BOLD + CLI::BRIGHT_WHITE);
-        color.println("");
-        color.println("=================================================================", CLI::BRIGHT_GREEN);
-        
-        color.println("File: " + inputFile, CLI::WHITE);
-        
-        if (analysis.isLLVMIR) {
-            color.println("[OK] File Type: LLVM IR", CLI::BRIGHT_GREEN);
-        } else if (analysis.isCpp) {
-            color.println("[OK] File Type: C++", CLI::BRIGHT_GREEN);
-        } else if (analysis.isC) {
-            color.println("[OK] File Type: C", CLI::BRIGHT_GREEN);
-        } else {
-            color.println("[X] File Type: Unknown", CLI::BRIGHT_RED);
-        }
-        
-        color.println("Size: " + std::to_string(analysis.estimatedComplexity) + " complexity", CLI::BRIGHT_CYAN);
-        color.println("Complexity: " + std::to_string(analysis.estimatedComplexity) + "/100", CLI::BRIGHT_YELLOW);
-        color.println("Functions: Estimated", CLI::BRIGHT_GREEN);
-        color.println("Basic Blocks: Estimated", CLI::BRIGHT_MAGENTA);
-        color.println("Instructions: Estimated", CLI::BRIGHT_RED);
-        
-        color.println("=================================================================", CLI::BRIGHT_GREEN);
-        
-        // Step 2: Configuration
-        printCleanSectionHeader("STEP 2: Obfuscation Configuration", "[G]");
-        
-        // Smart preset recommendation
-        std::string recommendedPreset = analysis.suggestedPreset;
-        printCleanSuccessMessage("Recommended preset: " + recommendedPreset);
-        
-        printCleanSectionHeader("Preset Options", "*");
-        color.println("1. Light Protection - Fast, minimal obfuscation", CLI::BRIGHT_GREEN);
-        color.println("2. Balanced Protection - Good security/speed ratio", CLI::BRIGHT_YELLOW);
-        color.println("3. Maximum Protection - Maximum security", CLI::BRIGHT_RED);
-        color.println("4. Custom Configuration - Manual settings", CLI::BRIGHT_CYAN);
-        color.println("5. Exit Program", CLI::BRIGHT_MAGENTA);
-        
-        int presetChoice = getCleanInputInt("Select preset", 2, 1, 5);
-        
-        if (presetChoice == 5) {
-            printCleanSuccessMessage("Thank you for using LLVM Code Obfuscator!");
-            break;
-        }
-        
-        int cycles = 1, bogusPercent = 10, fakeLoops = 2;
-        bool enableCF = false, enableStr = false, enableBogus = false, enableLoops = false;
-        
-        switch (presetChoice) {
-            case 1: // Light
-                cycles = 1; bogusPercent = 10; fakeLoops = 2;
-                enableCF = false; enableStr = false; enableBogus = true; enableLoops = false;
-                break;
-            case 2: // Balanced
-                cycles = 2; bogusPercent = 20; fakeLoops = 3;
-                enableCF = true; enableStr = true; enableBogus = true; enableLoops = true;
-                break;
-            case 3: // Maximum
-                cycles = 3; bogusPercent = 30; fakeLoops = 5;
-                enableCF = true; enableStr = true; enableBogus = true; enableLoops = true;
-                break;
-            case 4: // Custom
-                cycles = getCleanInputInt("Obfuscation cycles", 2, 1, 5);
-                bogusPercent = getCleanInputInt("Bogus code percentage", 20, 0, 50);
-                fakeLoops = getCleanInputInt("Fake loops per function", 3, 0, 10);
-                enableCF = getCleanYesNo("Enable control flow obfuscation", true);
-                enableStr = getCleanYesNo("Enable string encryption", true);
-                enableBogus = getCleanYesNo("Enable bogus code insertion", true);
-                enableLoops = getCleanYesNo("Enable fake loop insertion", true);
-                break;
-        }
-        
-        // Step 3: Processing
-        printCleanSectionHeader("STEP 3: Processing", "!");
-        
-        std::string outputFile = inputFile.substr(0, inputFile.find_last_of('.')) + "_obfuscated.ll";
-        
-        CLI::ProgressBar progressBar(50);
-        
-        progressBar.update(10, "Loading module...");
-        std::this_thread::sleep_for(std::chrono::milliseconds(500));
-        
-        progressBar.update(30, "Applying obfuscation...");
-        std::this_thread::sleep_for(std::chrono::milliseconds(800));
-        
-        progressBar.update(60, "Optimizing code...");
-        std::this_thread::sleep_for(std::chrono::milliseconds(600));
-        
-        progressBar.update(90, "Writing output...");
-        std::this_thread::sleep_for(std::chrono::milliseconds(300));
-        
-        progressBar.update(100, "Complete!");
-        
-        // Step 4: Results
-        printCleanSectionHeader("STEP 4: Results", "[OK]");
-        
-        color.println("=================================================================", CLI::BRIGHT_GREEN);
-        color.printCentered("OBFUSCATION SUMMARY", 65, CLI::BOLD + CLI::BRIGHT_WHITE);
-        color.println("");
-        color.println("=================================================================", CLI::BRIGHT_GREEN);
-        
-        color.println("Input file: " + inputFile, CLI::BRIGHT_WHITE);
-        color.println("Output file: " + outputFile, CLI::BRIGHT_CYAN);
-        color.println("Obfuscation cycles: " + std::to_string(cycles), CLI::BRIGHT_YELLOW);
-        color.println("Bogus code percentage: " + std::to_string(bogusPercent) + "%", CLI::BRIGHT_MAGENTA);
-        color.println("Fake loops: " + std::to_string(fakeLoops), CLI::BRIGHT_RED);
-        
-        color.println("=================================================================", CLI::BRIGHT_GREEN);
-        
-        printCleanSuccessMessage("Obfuscation completed successfully!");
-        
-        color.println("Output file: " + outputFile, CLI::BRIGHT_CYAN);
-        color.println("Report: obfuscation_report.txt", CLI::BRIGHT_CYAN);
-        
-        // Ask if user wants to continue
-        std::cout << "\n";
-        bool continueProcessing = getCleanYesNo("Process another file", false);
-        if (!continueProcessing) {
-            printCleanSuccessMessage("Thank you for using LLVM Code Obfuscator!");
-            break;
-        }
-    }
-    
-    return 0;
+    return beautifulInteractiveMode();
 }
 
 // Legacy function for backward compatibility
 int enhancedInteractiveMode() {
-    return cleanInteractiveMode();
+    return beautifulInteractiveMode();
 }
 
 // Legacy interactive mode for backward compatibility
 int interactiveMode() {
-    return cleanInteractiveMode();
+    return beautifulInteractiveMode();
 }
 
 int main(int argc, char **argv) {
@@ -1402,6 +1217,9 @@ int main(int argc, char **argv) {
     config.enableMetamorphic = EnableMetamorphic;
     config.enableDynamicObf = EnableDynamicObf;
     config.decryptStringsAtStartup = DecryptAtStartup;
+    config.verifyIR = !NoVerify;
+    config.allowExperimentalPasses = AllowExperimental;
+    config.seed = SeedOpt;
     config.obfuscationCycles = ObfuscationCycles;
     config.mbaComplexity = MBAComplexity;
     config.flatteningProbability = FlattenProb;
@@ -1410,6 +1228,10 @@ int main(int argc, char **argv) {
     config.bogusCodePercentage = BogusCodePercentage;
     config.fakeLoopCount = FakeLoopCount;
     config.outputReportPath = ReportFilename;
+    config.jsonMetricsPath = ""; // Written explicitly below with input/output paths
+    for (const auto &fn : TargetFunctions) {
+        config.targetFunctions.push_back(fn);
+    }
     
     // Show configuration summary
     color.println("\n" + CLI::DIAMOND + " Configuration:", CLI::BOLD + CLI::CYAN);
@@ -1446,7 +1268,7 @@ int main(int argc, char **argv) {
         }
     }
     
-    // Write obfuscated module
+    // Write obfuscated module (.bc bitcode or .ll text IR based on extension)
     progressBar.update(90, "Writing output file...");
     
     std::error_code EC;
@@ -1455,41 +1277,66 @@ int main(int argc, char **argv) {
         color.println("\n" + CLI::CROSS + " Error opening output file: " + EC.message(), CLI::RED);
         return 1;
     }
-    
-    M->print(OutFile, nullptr);
+
+    auto hasSuffixCI = [](const std::string &s, const std::string &suffix) -> bool {
+        if (s.size() < suffix.size()) return false;
+        for (size_t i = 0; i < suffix.size(); ++i) {
+            char a = static_cast<char>(std::tolower(static_cast<unsigned char>(s[s.size() - suffix.size() + i])));
+            char b = static_cast<char>(std::tolower(static_cast<unsigned char>(suffix[i])));
+            if (a != b) return false;
+        }
+        return true;
+    };
+
+    if (hasSuffixCI(outputFile, ".bc")) {
+        WriteBitcodeToFile(*M, OutFile);
+    } else {
+        M->print(OutFile, nullptr);
+    }
     OutFile.close();
+
+    // Write structured JSON metrics if requested
+    if (!JsonMetricsFilename.empty()) {
+        if (!obfuscationPass.writeJsonMetrics(JsonMetricsFilename, *M, InputFilename, outputFile)) {
+            color.println("\n" + CLI::CROSS + " Warning: Failed to write JSON metrics to: " + JsonMetricsFilename, CLI::YELLOW);
+        } else {
+            color.println("  " + CLI::CHECKMARK + " JSON metrics written to: " + JsonMetricsFilename, CLI::CYAN);
+        }
+    }
+
+    if (!obfuscationPass.isVerificationPassed()) {
+        color.println("\n" + CLI::CROSS + " ERROR: Output module failed LLVM IR verification!", CLI::RED);
+        return 2;
+    }
     
     progressBar.update(100, "Complete!");
     
     color.println("\n" + CLI::CHECKMARK + " Obfuscated module written to: " + outputFile, CLI::GREEN);
     
-    // Generate binary if requested
+    // Generate binary safely via ExecuteAndWait (NO shell / NO command injection)
     if (GenerateWindowsBinary || GenerateLinuxBinary) {
-        std::string target;
-        if (GenerateWindowsBinary) {
-            target = "x86_64-pc-windows-msvc";
-        } else {
-            target = "x86_64-unknown-linux-gnu";
-        }
+        std::string target = GenerateWindowsBinary ? "x86_64-pc-windows-msvc" : "x86_64-unknown-linux-gnu";
 
-        // Determine binary filename from outputFile
-        auto hasSuffix = [](const std::string &s, const std::string &suffix) -> bool {
-            return s.size() >= suffix.size() && s.compare(s.size() - suffix.size(), suffix.size(), suffix) == 0;
-        };
         std::string binaryFile = outputFile;
-        if (hasSuffix(binaryFile, ".ll")) {
+        if (hasSuffixCI(binaryFile, ".ll") || hasSuffixCI(binaryFile, ".bc")) {
             binaryFile = binaryFile.substr(0, binaryFile.length() - 3);
         }
         if (GenerateWindowsBinary) {
             binaryFile += ".exe";
         }
 
-        // Use clang to compile and link directly from LLVM IR
-        std::string clangCmd = std::string("clang -target ") + target + " " + outputFile + " -o " + binaryFile;
-        color.println(CLI::ARROW + " Running: " + clangCmd, CLI::CYAN);
-        int result = system(clangCmd.c_str());
+        auto clangPath = sys::findProgramByName("clang");
+        if (!clangPath) {
+            color.println(CLI::CROSS + " Error: 'clang' executable not found in PATH", CLI::RED);
+            return 1;
+        }
+
+        std::vector<StringRef> args = {*clangPath, "-target", target, outputFile, "-o", binaryFile};
+        color.println(CLI::ARROW + " Invoking clang safely via ExecuteAndWait -> " + binaryFile, CLI::CYAN);
+        std::string errMsg;
+        int result = sys::ExecuteAndWait(*clangPath, args, /*Env=*/std::nullopt, {}, 0, 0, &errMsg);
         if (result != 0) {
-            color.println(CLI::CROSS + " Error generating binary with clang", CLI::RED);
+            color.println(CLI::CROSS + " Error generating binary with clang (code " + std::to_string(result) + "): " + errMsg, CLI::RED);
             return 1;
         }
 

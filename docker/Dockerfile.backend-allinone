@@ -1,0 +1,80 @@
+# All-in-one cloud backend image (Render Free Tier / Docker Web Service)
+# Builds the real C++17 LLVM 21 obfuscator engine, bundles Clang/Clang++ 21,
+# Python 3 (static py_to_ll.py compiler), and ASP.NET Core 8 API as non-root.
+# NOTE: Render free tier does not permit Docker-in-Docker and provides 512 MB RAM,
+# so MaxConcurrentJobs is set to 1 with strict timeouts and non-root execution.
+
+FROM ubuntu:24.04 AS engine-builder
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates curl gnupg lsb-release build-essential cmake ninja-build \
+    && curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | gpg --dearmor -o /usr/share/keyrings/llvm.gpg \
+    && echo "deb [signed-by=/usr/share/keyrings/llvm.gpg] http://apt.llvm.org/noble/ llvm-toolchain-noble-21 main" \
+       > /etc/apt/sources.list.d/llvm.list \
+    && apt-get update && apt-get install -y --no-install-recommends \
+    llvm-21-dev clang-21 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src
+COPY CMakeLists.txt ./
+COPY cmake ./cmake
+COPY include ./include
+COPY src/ObfuscationPass.cpp ./src/ObfuscationPass.cpp
+COPY tools/llvm-obfuscator.cpp ./tools/llvm-obfuscator.cpp
+
+RUN cmake -S . -B /build -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DLLVM_DIR=/usr/lib/llvm-21/lib/cmake/llvm \
+    -DLLVM_OBFUSCATOR_BUILD_TESTS=OFF \
+    -DLLVM_OBFUSCATOR_BUILD_EXAMPLES=OFF \
+    && cmake --build /build --target llvm-obfuscator -j"$(nproc)"
+
+FROM mcr.microsoft.com/dotnet/sdk:8.0 AS api-builder
+WORKDIR /src
+COPY src/LLVMObfuscator.Core/LLVMObfuscator.Core.csproj src/LLVMObfuscator.Core/
+COPY src/LLVMObfuscator.Api/LLVMObfuscator.Api.csproj src/LLVMObfuscator.Api/
+RUN dotnet restore src/LLVMObfuscator.Api/LLVMObfuscator.Api.csproj
+COPY src/LLVMObfuscator.Core src/LLVMObfuscator.Core
+COPY src/LLVMObfuscator.Api src/LLVMObfuscator.Api
+RUN dotnet publish src/LLVMObfuscator.Api/LLVMObfuscator.Api.csproj -c Release -o /app/publish --no-restore
+
+FROM mcr.microsoft.com/dotnet/aspnet:8.0-noble AS runtime
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates curl gnupg python3 \
+    && curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | gpg --dearmor -o /usr/share/keyrings/llvm.gpg \
+    && echo "deb [signed-by=/usr/share/keyrings/llvm.gpg] http://apt.llvm.org/noble/ llvm-toolchain-noble-21 main" \
+       > /etc/apt/sources.list.d/llvm.list \
+    && apt-get update && apt-get install -y --no-install-recommends \
+    clang-21 libc6-dev libstdc++-13-dev \
+    && ln -sf /usr/bin/clang-21 /usr/local/bin/clang \
+    && ln -sf /usr/bin/clang++-21 /usr/local/bin/clang++ \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd -g 10001 appgrp \
+    && useradd -u 10001 -g appgrp -m -s /sbin/nologin appuser
+
+WORKDIR /app
+COPY --from=api-builder /app/publish ./
+COPY --from=engine-builder /build/bin/llvm-obfuscator ./llvm-obfuscator
+COPY tools/py_to_ll.py ./tools/py_to_ll.py
+COPY test_program.ll ./test_program.ll
+
+RUN mkdir -p /app/App_Data/jobs \
+    && chmod 0555 /app/llvm-obfuscator \
+    && chown -R 10001:10001 /app/App_Data
+
+USER 10001:10001
+
+ENV PORT=10000 \
+    Engine__Mode=Local \
+    Engine__LocalBinaryPath=/app/llvm-obfuscator \
+    Engine__AllowAnalyzerOnlyFallback=false \
+    Engine__MaxConcurrentJobs=1 \
+    Engine__TimeoutSeconds=60 \
+    Engine__CompilerTimeoutSeconds=25 \
+    Engine__ArtifactTtlMinutes=60 \
+    DOTNET_gcServer=0
+
+EXPOSE 10000
+ENTRYPOINT ["dotnet", "LLVMObfuscator.Api.dll"]

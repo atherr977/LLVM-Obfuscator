@@ -1,0 +1,218 @@
+{
+  "Id": "2d941045a8064af6a86645cbc51e4ad7",
+  "OriginalFileName": "license_check.ll",
+  "InputKind": "llvm-ir",
+  "DetectedLanguage": "llvm-ir",
+  "CompilerUsed": "Direct IR",
+  "CompilerStatus": "not-needed",
+  "CompilerDiagnostics": "",
+  "CompilationElapsedMs": 0,
+  "InputExtension": ".ll",
+  "InputSizeBytes": 2061,
+  "InputSha256": "5821ebdf28823207f5e4de5ec1d344d1a2494116d09a7ad8f1458d0f6e7e27bf",
+  "OutputFileName": "license_check_obfuscated.ll",
+  "Status": "Completed",
+  "Progress": 100,
+  "StageMessage": "Completed (IR analyzed \u2014 native engine not built on host)",
+  "EngineMode": "analyzer-only",
+  "ErrorMessage": null,
+  "CreatedAt": "2026-12-22T16:13:03.7334548+00:00",
+  "StartedAt": "2026-12-22T16:13:03.8143675+00:00",
+  "CompletedAt": "2026-12-22T16:13:04.1534461+00:00",
+  "Options": {
+    "Preset": "Standard",
+    "EnabledPasses": [
+      "cf",
+      "str",
+      "bogus",
+      "loops",
+      "subs"
+    ],
+    "DecryptStringsAtStartup": true,
+    "VerifyIr": true,
+    "Seed": 12345,
+    "Cycles": 1,
+    "BogusCodePercentage": 25,
+    "FakeLoopCount": 2,
+    "MbaComplexity": 2,
+    "FlatteningProbability": 80,
+    "TargetFunctions": [],
+    "OutputFormat": "ll"
+  },
+  "Preflight": {
+    "IsValid": true,
+    "FileType": "llvm-ir",
+    "ModuleId": "license_check.c",
+    "TargetTriple": "x86_64-unknown-linux-gnu",
+    "DataLayout": "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-f80:128-n8:16:32:64-S128",
+    "SizeBytes": 2061,
+    "LineCount": 81,
+    "Metrics": {
+      "Functions": 3,
+      "BasicBlocks": 13,
+      "Edges": 12,
+      "Instructions": 39,
+      "Globals": 3,
+      "StringGlobals": 3,
+      "CyclomaticComplexity": 5,
+      "OpcodeCounts": {
+        "alloca": 2,
+        "store": 5,
+        "br": 8,
+        "load": 3,
+        "icmp": 4,
+        "mul": 1,
+        "add": 2,
+        "and": 1,
+        "xor": 1,
+        "sub": 1,
+        "ret": 5,
+        "call": 4,
+        "srem": 1,
+        "getelementptr": 1
+      }
+    },
+    "Functions": [
+      {
+        "Name": "secret_hash",
+        "ReturnType": "i32",
+        "BasicBlocks": 7,
+        "Edges": 8,
+        "Instructions": 25,
+        "CyclomaticComplexity": 3
+      },
+      {
+        "Name": "validate_crc32",
+        "ReturnType": "i32",
+        "BasicBlocks": 3,
+        "Edges": 2,
+        "Instructions": 8,
+        "CyclomaticComplexity": 1
+      },
+      {
+        "Name": "main",
+        "ReturnType": "i32",
+        "BasicBlocks": 3,
+        "Edges": 2,
+        "Instructions": 6,
+        "CyclomaticComplexity": 1
+      }
+    ],
+    "StringLiterals": [
+      "License key verified OK\\n",
+      "Invalid license key\\n",
+      "SECRET-KEY-123"
+    ],
+    "Warnings": [
+      "Module contains functions with digits in their names \u2014 supported by Stage 1 engine."
+    ],
+    "ErrorMessage": null
+  },
+  "Metrics": {
+    "SchemaVersion": "1.0",
+    "ModuleName": "license_check.c",
+    "TargetTriple": "x86_64-unknown-linux-gnu",
+    "InputFile": "license_check.ll",
+    "OutputFile": "license_check_obfuscated.ll",
+    "Seed": 12345,
+    "ElapsedMs": 0,
+    "VerificationPassed": true,
+    "VerificationError": "",
+    "Before": {
+      "Functions": 3,
+      "BasicBlocks": 13,
+      "Edges": 12,
+      "Instructions": 39,
+      "Globals": 3,
+      "StringGlobals": 3,
+      "CyclomaticComplexity": 5,
+      "OpcodeCounts": {
+        "alloca": 2,
+        "store": 5,
+        "br": 8,
+        "load": 3,
+        "icmp": 4,
+        "mul": 1,
+        "add": 2,
+        "and": 1,
+        "xor": 1,
+        "sub": 1,
+        "ret": 5,
+        "call": 4,
+        "srem": 1,
+        "getelementptr": 1
+      }
+    },
+    "After": {
+      "Functions": 3,
+      "BasicBlocks": 13,
+      "Edges": 12,
+      "Instructions": 39,
+      "Globals": 3,
+      "StringGlobals": 3,
+      "CyclomaticComplexity": 5,
+      "OpcodeCounts": {
+        "alloca": 2,
+        "store": 5,
+        "br": 8,
+        "load": 3,
+        "icmp": 4,
+        "mul": 1,
+        "add": 2,
+        "and": 1,
+        "xor": 1,
+        "sub": 1,
+        "ret": 5,
+        "call": 4,
+        "srem": 1,
+        "getelementptr": 1
+      }
+    },
+    "Transformations": {
+      "CyclesCompleted": 0,
+      "ControlFlowObfuscations": 0,
+      "StringEncryptions": 0,
+      "BogusInstructions": 0,
+      "FakeLoops": 0,
+      "InstructionSubstitutions": 0,
+      "FlattenedFunctions": 0,
+      "MbaTransformations": 0,
+      "IndirectCalls": 0,
+      "ObfuscatedConstants": 0,
+      "AntiDebugChecks": 0,
+      "AntiAnalysisChecks": 0,
+      "VirtualizedFunctions": 0,
+      "PolymorphicVariants": 0,
+      "MetamorphicTransformations": 0,
+      "DynamicObfuscations": 0
+    },
+    "Warnings": [
+      "Native C\u002B\u002B LLVM obfuscation engine is not built on this server yet.",
+      "Real static IR validation, CFG extraction, opcode histogram, and downloads executed successfully.",
+      "To run live C\u002B\u002B obfuscation passes, build docker/Dockerfile.engine (LLVM 21) and restart with Docker available."
+    ],
+    "SkippedPasses": [
+      "cf: native engine unavailable on host",
+      "str: native engine unavailable on host",
+      "bogus: native engine unavailable on host",
+      "loops: native engine unavailable on host",
+      "subs: native engine unavailable on host"
+    ]
+  },
+  "Logs": [
+    "[16:13:03] Upload completed: license_check.ll (2061 bytes, lang=LLVM IR / Bitcode, sha256=5821ebdf2882...)",
+    "[16:13:03] Started job 2d941045a8064af6a86645cbc51e4ad7 (license_check.ll, kind=llvm-ir, lang=llvm-ir)",
+    "[16:13:03] Direct LLVM IR upload validated \u2014 skipping frontend compilation.",
+    "[16:13:03] Passes: cf -\u003E str -\u003E bogus -\u003E loops -\u003E subs",
+    "[16:13:03] Engine probe: mode=analyzer-only (Native C\u002B\u002B LLVM engine is not built on this host yet (build via docker/Dockerfile.engine or LLVM 21 dev SDK). Preflight IR validation, CFG extraction, opcode analytics, and job history are fully active.)",
+    "[16:13:03] [INFO] Native llvm-obfuscator binary not found; running in Analyzer-Only preview mode.",
+    "[16:13:03] [INFO] Output IR is kept unmodified \u2014 no fake obfuscation metrics are generated.",
+    "[16:13:04] Static IR analysis, CFG extraction, and JSON report complete.",
+    "[16:13:04] Verification status: PASSED",
+    "[16:13:04] Job finished."
+  ],
+  "HasGeneratedIrArtifact": false,
+  "HasOutputArtifact": true,
+  "HasReportArtifact": true,
+  "HasMetricsArtifact": true
+}

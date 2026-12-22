@@ -1,0 +1,24 @@
+# Render Blueprint for one-click deployment of the ASP.NET Core API + LLVM 21 Engine
+services:
+  - type: web
+    name: llvm-obfuscator-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./docker/Dockerfile.backend-allinone
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: Engine__Mode
+        value: Local
+      - key: Engine__LocalBinaryPath
+        value: /app/llvm-obfuscator
+      - key: Engine__AllowAnalyzerOnlyFallback
+        value: "false"
+      - key: Engine__MaxConcurrentJobs
+        value: "1"
+      - key: Engine__MaxFileSizeBytes
+        value: "5242880"
+      - key: Cors__AllowedOrigins__0
+        sync: false # Set to your Vercel frontend HTTPS URL, e.g. https://llvm-obfuscator.vercel.app

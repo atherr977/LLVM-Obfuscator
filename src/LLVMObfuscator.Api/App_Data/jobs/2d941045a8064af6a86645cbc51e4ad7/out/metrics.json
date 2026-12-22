@@ -1,0 +1,91 @@
+{
+  "SchemaVersion": "1.0",
+  "ModuleName": "license_check.c",
+  "TargetTriple": "x86_64-unknown-linux-gnu",
+  "InputFile": "license_check.ll",
+  "OutputFile": "license_check_obfuscated.ll",
+  "Seed": 12345,
+  "ElapsedMs": 0,
+  "VerificationPassed": true,
+  "VerificationError": "",
+  "Before": {
+    "Functions": 3,
+    "BasicBlocks": 13,
+    "Edges": 12,
+    "Instructions": 39,
+    "Globals": 3,
+    "StringGlobals": 3,
+    "CyclomaticComplexity": 5,
+    "OpcodeCounts": {
+      "alloca": 2,
+      "store": 5,
+      "br": 8,
+      "load": 3,
+      "icmp": 4,
+      "mul": 1,
+      "add": 2,
+      "and": 1,
+      "xor": 1,
+      "sub": 1,
+      "ret": 5,
+      "call": 4,
+      "srem": 1,
+      "getelementptr": 1
+    }
+  },
+  "After": {
+    "Functions": 3,
+    "BasicBlocks": 13,
+    "Edges": 12,
+    "Instructions": 39,
+    "Globals": 3,
+    "StringGlobals": 3,
+    "CyclomaticComplexity": 5,
+    "OpcodeCounts": {
+      "alloca": 2,
+      "store": 5,
+      "br": 8,
+      "load": 3,
+      "icmp": 4,
+      "mul": 1,
+      "add": 2,
+      "and": 1,
+      "xor": 1,
+      "sub": 1,
+      "ret": 5,
+      "call": 4,
+      "srem": 1,
+      "getelementptr": 1
+    }
+  },
+  "Transformations": {
+    "CyclesCompleted": 0,
+    "ControlFlowObfuscations": 0,
+    "StringEncryptions": 0,
+    "BogusInstructions": 0,
+    "FakeLoops": 0,
+    "InstructionSubstitutions": 0,
+    "FlattenedFunctions": 0,
+    "MbaTransformations": 0,
+    "IndirectCalls": 0,
+    "ObfuscatedConstants": 0,
+    "AntiDebugChecks": 0,
+    "AntiAnalysisChecks": 0,
+    "VirtualizedFunctions": 0,
+    "PolymorphicVariants": 0,
+    "MetamorphicTransformations": 0,
+    "DynamicObfuscations": 0
+  },
+  "Warnings": [
+    "Native C\u002B\u002B LLVM obfuscation engine is not built on this server yet.",
+    "Real static IR validation, CFG extraction, opcode histogram, and downloads executed successfully.",
+    "To run live C\u002B\u002B obfuscation passes, build docker/Dockerfile.engine (LLVM 21) and restart with Docker available."
+  ],
+  "SkippedPasses": [
+    "cf: native engine unavailable on host",
+    "str: native engine unavailable on host",
+    "bogus: native engine unavailable on host",
+    "loops: native engine unavailable on host",
+    "subs: native engine unavailable on host"
+  ]
+}

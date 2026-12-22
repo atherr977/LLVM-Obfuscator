@@ -10,7 +10,13 @@ set CLANG="%LLVM_DIR%\bin\clang++.exe"
 REM Check if LLVM is installed
 if not exist %CLANG% (
     echo Error: LLVM not found at %LLVM_DIR%
-    echo Please install LLVM from: https://releases.llvm.org/
+    echo Please install LLVM with development headers/libraries from: https://releases.llvm.org/
+    exit /b 1
+)
+if not exist "%LLVM_DIR%\include\llvm\IR\Module.h" (
+    echo Error: LLVM C++ development headers not found at %LLVM_DIR%\include\
+    echo The standard Windows LLVM installer omits headers and .lib files.
+    echo Use CMake with an LLVM SDK/dev build (e.g., via WSL/Linux llvm-21-dev or vcpkg llvm).
     exit /b 1
 )
 

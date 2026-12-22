@@ -1,0 +1,8 @@
+**/bin
+**/obj
+**/node_modules
+**/.next
+**/App_Data
+.git
+gui/publish-avalonia
+gui/LLVMObfuscator/publish
