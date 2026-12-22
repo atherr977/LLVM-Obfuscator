@@ -22,3 +22,5 @@ services:
         value: "5242880"
       - key: Cors__AllowedOrigins__0
         sync: false # Set to your Vercel frontend HTTPS URL, e.g. https://llvm-obfuscator.vercel.app
+      - key: SUPPORTERS_ADMIN_KEY
+        sync: false # Secret key for /api/admin/supporters verification endpoints

@@ -229,3 +229,26 @@ export interface SampleListItem {
   fileName: string;
   sizeBytes: number;
 }
+
+export interface PublicSupporter {
+  id: string;
+  name: string;
+  amount: number;
+  note?: string | null;
+  createdAt: string;
+  verifiedAt?: string | null;
+}
+
+export interface AdminSupporter extends PublicSupporter {
+  utr?: string | null;
+  status: "pending" | "verified" | "rejected";
+}
+
+export interface CreateSupporterResponse {
+  id: string;
+  name: string;
+  amount: number;
+  status: string;
+  createdAt: string;
+  message: string;
+}

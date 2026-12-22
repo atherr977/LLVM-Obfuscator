@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { NoonChaiWidget } from "@/components/NoonChaiWidget";
 
 const SPECS = [
   {
@@ -172,6 +173,11 @@ export default function LandingPage() {
             </div>
           ))}
         </div>
+      </section>
+
+      {/* Noon Chai UPI Support Widget */}
+      <section id="support" className="rounded-xl border border-border bg-surface p-6 sm:p-8">
+        <NoonChaiWidget />
       </section>
     </div>
   );

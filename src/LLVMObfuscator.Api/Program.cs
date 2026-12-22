@@ -76,6 +76,7 @@ builder.Services.AddRateLimiter(options =>
 
 builder.Services.AddSingleton<IValidator<ObfuscationRequestOptions>, ObfuscationRequestOptionsValidator>();
 builder.Services.AddSingleton<JobStore>();
+builder.Services.AddSingleton<SupporterStore>();
 builder.Services.AddSingleton<JobQueue>();
 builder.Services.AddSingleton<CompilerAdapterService>();
 builder.Services.AddSingleton<EngineExecutionService>();
@@ -568,5 +569,101 @@ app.MapDelete("/api/jobs/{id}", (string id, JobStore store) =>
     if (!store.Delete(id)) return Results.NotFound(new { error = "Job not found." });
     return Results.Ok(new { deleted = true, jobId = id });
 }).RequireRateLimiting("api-write").WithTags("Jobs");
+
+// ============================================================
+// Noon Chai UPI Supporters (manual verification required)
+// ============================================================
+static IResult? CheckAdminKey(HttpRequest request, IConfiguration config)
+{
+    var expected = Environment.GetEnvironmentVariable("SUPPORTERS_ADMIN_KEY")
+        ?? config["Supporters:AdminKey"];
+    if (string.IsNullOrWhiteSpace(expected))
+    {
+        return Results.Json(
+            new { error = "Admin verification is disabled. Set SUPPORTERS_ADMIN_KEY on the server." },
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+
+    var provided = request.Headers["X-Admin-Key"].FirstOrDefault() ?? "";
+    var expectedBytes = Encoding.UTF8.GetBytes(expected);
+    var providedBytes = Encoding.UTF8.GetBytes(provided);
+    if (providedBytes.Length != expectedBytes.Length ||
+        !CryptographicOperations.FixedTimeEquals(providedBytes, expectedBytes))
+    {
+        return Results.Unauthorized();
+    }
+
+    return null;
+}
+
+// GET /api/supporters (public — verified supporters only, no UTR exposed)
+app.MapGet("/api/supporters", (SupporterStore supporters) =>
+{
+    return Results.Ok(supporters.GetVerifiedPublic());
+}).WithTags("Supporters");
+
+// POST /api/supporters (public — always saved as "pending")
+app.MapPost("/api/supporters", (CreateSupporterRequest req, SupporterStore supporters) =>
+{
+    var name = req.Name?.Trim() ?? "";
+    if (name.Length == 0 || name.Length > 80)
+        return Results.BadRequest(new { error = "Please enter a name (1–80 characters)." });
+
+    if (req.Amount < 1 || req.Amount > 100000)
+        return Results.BadRequest(new { error = "Amount must be between ₹1 and ₹1,00,000." });
+
+    var utr = req.Utr?.Trim();
+    if (!string.IsNullOrEmpty(utr) && utr.Length > 64)
+        return Results.BadRequest(new { error = "UPI reference/UTR must be 64 characters or fewer." });
+
+    var note = req.Note?.Trim();
+    if (!string.IsNullOrEmpty(note) && note.Length > 200)
+        return Results.BadRequest(new { error = "Note must be 200 characters or fewer." });
+
+    var created = supporters.AddPending(name, Math.Round(req.Amount, 2), utr, note);
+    return Results.Created($"/api/supporters/{created.Id}", new
+    {
+        id = created.Id,
+        name = created.Name,
+        amount = created.Amount,
+        status = created.Status,
+        createdAt = created.CreatedAt,
+        message = "Submission saved as pending. It will appear publicly after manual UPI verification."
+    });
+}).RequireRateLimiting("api-write").WithTags("Supporters");
+
+// GET /api/admin/supporters (admin — includes pending, rejected, and UTR)
+app.MapGet("/api/admin/supporters", (HttpRequest request, IConfiguration config, SupporterStore supporters) =>
+{
+    var authErr = CheckAdminKey(request, config);
+    if (authErr != null) return authErr;
+    return Results.Ok(supporters.GetAllAdmin());
+}).WithTags("Supporters Admin");
+
+// POST /api/admin/supporters/{id}/verify
+app.MapPost("/api/admin/supporters/{id}/verify", (string id, HttpRequest request, IConfiguration config, SupporterStore supporters) =>
+{
+    var authErr = CheckAdminKey(request, config);
+    if (authErr != null) return authErr;
+    var updated = supporters.SetStatus(id, "verified");
+    return updated == null ? Results.NotFound(new { error = "Supporter submission not found." }) : Results.Ok(updated);
+}).WithTags("Supporters Admin");
+
+// POST /api/admin/supporters/{id}/reject
+app.MapPost("/api/admin/supporters/{id}/reject", (string id, HttpRequest request, IConfiguration config, SupporterStore supporters) =>
+{
+    var authErr = CheckAdminKey(request, config);
+    if (authErr != null) return authErr;
+    var updated = supporters.SetStatus(id, "rejected");
+    return updated == null ? Results.NotFound(new { error = "Supporter submission not found." }) : Results.Ok(updated);
+}).WithTags("Supporters Admin");
+
+// DELETE /api/admin/supporters/{id}
+app.MapDelete("/api/admin/supporters/{id}", (string id, HttpRequest request, IConfiguration config, SupporterStore supporters) =>
+{
+    var authErr = CheckAdminKey(request, config);
+    if (authErr != null) return authErr;
+    return supporters.Delete(id) ? Results.Ok(new { deleted = true, id }) : Results.NotFound(new { error = "Supporter submission not found." });
+}).WithTags("Supporters Admin");
 
 app.Run();

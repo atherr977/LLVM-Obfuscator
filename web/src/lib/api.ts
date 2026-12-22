@@ -1,5 +1,7 @@
 import type {
+  AdminSupporter,
   CfgGraph,
+  CreateSupporterResponse,
   HealthResponse,
   JobListItem,
   LanguageStatusDto,
@@ -7,6 +9,7 @@ import type {
   ObfuscationRequestOptions,
   PassDescriptor,
   PreflightEnvelope,
+  PublicSupporter,
   SampleListItem,
 } from "./types";
 
@@ -74,6 +77,40 @@ export const api = {
 
   artifactUrl: (id: string, kind: "input" | "generated-ir" | "output" | "report" | "metrics" | "logs") =>
     `${BASE}/api/jobs/${id}/artifacts/${kind}`,
+
+  supporters: () =>
+    fetch(`${BASE}/api/supporters`, { cache: "no-store" }).then((r) => jsonOrThrow<PublicSupporter[]>(r)),
+
+  submitSupporter: (payload: { name: string; amount: number; utr?: string; note?: string }) =>
+    fetch(`${BASE}/api/supporters`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }).then((r) => jsonOrThrow<CreateSupporterResponse>(r)),
+
+  adminSupporters: (adminKey: string) =>
+    fetch(`${BASE}/api/admin/supporters`, {
+      cache: "no-store",
+      headers: { "X-Admin-Key": adminKey },
+    }).then((r) => jsonOrThrow<AdminSupporter[]>(r)),
+
+  adminVerifySupporter: (id: string, adminKey: string) =>
+    fetch(`${BASE}/api/admin/supporters/${id}/verify`, {
+      method: "POST",
+      headers: { "X-Admin-Key": adminKey },
+    }).then((r) => jsonOrThrow<AdminSupporter>(r)),
+
+  adminRejectSupporter: (id: string, adminKey: string) =>
+    fetch(`${BASE}/api/admin/supporters/${id}/reject`, {
+      method: "POST",
+      headers: { "X-Admin-Key": adminKey },
+    }).then((r) => jsonOrThrow<AdminSupporter>(r)),
+
+  adminDeleteSupporter: (id: string, adminKey: string) =>
+    fetch(`${BASE}/api/admin/supporters/${id}`, {
+      method: "DELETE",
+      headers: { "X-Admin-Key": adminKey },
+    }).then((r) => jsonOrThrow<{ deleted: boolean; id: string }>(r)),
 };
 
 export function formatBytes(bytes: number): string {
