@@ -4,6 +4,9 @@ output/
 bin/
 /lib/
 .next/
+App_Data/
+__pycache__/
+*.pyc
 obj/
 Debug/
 Release/
