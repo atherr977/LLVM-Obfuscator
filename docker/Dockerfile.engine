@@ -15,7 +15,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /src
-COPY CMakeLists.txt ./
+COPY CMakeLists.txt LICENSE README.md ./
 COPY cmake ./cmake
 COPY include ./include
 COPY src/ObfuscationPass.cpp ./src/ObfuscationPass.cpp
